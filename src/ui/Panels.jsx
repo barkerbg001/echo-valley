@@ -189,7 +189,7 @@ export function PeoplePanel({ residents, onSelect, onClose, selectedId }) {
 export function WorldPanel({ seed, onGenerate, onRandom, onClose, savedAt, saveError }) {
   const [value, setValue] = useState(seed);
   return (
-    <PanelShell title="Neighbourhood" subtitle={`Current seed: ${seed}`} onClose={onClose} labelledBy="world-title" className="world-panel">
+    <PanelShell title="World" subtitle={`Current seed: ${seed}`} onClose={onClose} labelledBy="world-title" className="world-panel">
       <form
         className="seed-form"
         onSubmit={(e) => {
@@ -202,8 +202,8 @@ export function WorldPanel({ seed, onGenerate, onRandom, onClose, savedAt, saveE
           <input id="seed-input" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck="false" maxLength={60} />
           <button type="button" className="btn" onClick={() => setValue(onRandom())} aria-label="Random seed">🎲 Random</button>
         </div>
-        <button type="submit" className="btn primary">Generate neighbourhood…</button>
-        <p className="muted">Generating replaces the current neighbourhood. You’ll be asked to confirm first.</p>
+        <button type="submit" className="btn primary">Generate world…</button>
+        <p className="muted">Generating replaces the current world. You’ll be asked to confirm first.</p>
       </form>
       <p className="muted save-state">
         {saveError ? `Autosave problem: ${saveError}` : savedAt ? `Autosaved ${new Date(savedAt).toLocaleTimeString()}` : 'Not saved yet'}

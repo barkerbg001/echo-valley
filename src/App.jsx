@@ -37,7 +37,7 @@ class CanvasBoundary extends Component {
 function NoWebGL({ detail }) {
   return (
     <div className="fallback" role="alert">
-      <h1>Neighbourhood needs WebGL</h1>
+      <h1>Uniseed needs WebGL</h1>
       <p>Your browser or device couldn’t start 3D graphics, so the region can’t be drawn. Try a recent Chrome, Edge, Firefox or Safari, enable hardware acceleration, or update your graphics drivers.</p>
       {detail && <p className="muted">Details: {detail}</p>}
     </div>
@@ -463,9 +463,9 @@ export default function App() {
 
       <header className="hud-top">
         <button className="brand" onClick={() => setPanel(panel === 'world' ? null : 'world')} aria-expanded={panel === 'world'} aria-label={`World settings, seed ${sim.seed}`}>
-          <span className="logo" aria-hidden="true">⌂</span>
+          <span className="logo" aria-hidden="true">✺</span>
           <span className="brand-text">
-            <strong>Neighbourhood</strong>
+            <strong>Uniseed</strong>
             <small data-testid="seed-label">seed: {sim.seed}</small>
           </span>
         </button>

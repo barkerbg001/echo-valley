@@ -1,6 +1,6 @@
-# Neighbourhood
+# Uniseed
 
-A browser-based procedural 3D world simulator. Each seed generates one connected region: a coastal city centre with named quarters, two neighbourhoods with homes, schools, parks and local shops, a harbour and beach, forested hills with a lake and trails, and a volcano. People keep weekly routines, drive or take minibus taxis between districts, animals graze and shelter, boats sail the bay, and weather systems and volcanic episodes move through the region and change what everyone does.
+One seed, one living world. Uniseed is a browser-based procedural 3D world simulator. Each seed generates one connected region: a coastal city centre with named quarters, two neighbourhoods with homes, schools, parks and local shops, a harbour and beach, forested hills with a lake and trails, and a volcano. People keep weekly routines, drive or take minibus taxis between districts, animals graze and shelter, boats sail the bay, and weather systems and volcanic episodes move through the region and change what everyone does.
 
 Fully client-side: Vite + React + Three.js (React Three Fiber + Drei). No accounts, backend or API keys.
 
