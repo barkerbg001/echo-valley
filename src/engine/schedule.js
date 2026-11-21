@@ -44,6 +44,7 @@ export function planDay(sim, r, d) {
     return true;
   };
   const parkVisit = (at, dwellMin, reason) => {
+    if (!park || !sim.places[park]) return;
     push({ at, activity: 'park', placeId: park, dwell: min(dwellMin), returnTo: r.homeId, reason });
   };
   const pickCategory = (options) => rng.weighted(options, (o) => o[1])[0];
@@ -95,12 +96,14 @@ export function planDay(sim, r, d) {
       break;
     }
     case 'student': {
-      if (!weekend) {
+      if (!r.schoolId) {
+        leisureDay(r, wd, base, rng, { errand, parkVisit, pickCategory, push, min, weekend, sim });
+      } else if (!weekend) {
         const start = hm(8);
         const end = r.age >= 13 ? hm(15) : hm(14, 30);
         const depart = base + start - est(r.homeId, r.schoolId) - min(rng.int(3, 16));
         push({ at: depart, activity: 'school', placeId: r.schoolId, reason: 'Lessons start at 08:00' });
-        if (rng.chance(0.25 + r.traits.park * 0.35)) {
+        if (park && rng.chance(0.25 + r.traits.park * 0.35)) {
           push({ at: base + end + min(rng.int(0, 5)), activity: 'park', placeId: park, dwell: min(rng.int(45, 100)), returnTo: r.homeId, reason: 'Meeting friends at the park after school' });
         } else {
           push({ at: base + end + min(rng.int(0, 8)), activity: 'home', placeId: r.homeId, reason: 'School is out — heading home' });
@@ -137,12 +140,12 @@ export function planDay(sim, r, d) {
 
 /** Day trips by car to the coast or the wilderness (regional worlds only). */
 function regionalOuting(sim, r, rng, at, push, wd) {
-  const options = [
+  const options = (sim.world.outings ?? [
     ['beach', 3, 'A day at the beach', [90, 180]],
     ['lake', 2, 'A walk around the lake', [40, 80]],
     ['lookout', 2, 'Hiking up to the crater lookout', [25, 45]],
     ['harbour', 1.5, 'Watching the boats at the harbour', [40, 80]],
-  ].filter(([id]) => sim.places[id]);
+  ]).filter(([id]) => sim.places[id]);
   if (!options.length) return false;
   const [placeId, , reason, dwell] = rng.weighted(options, (o) => o[1]);
   const act = placeId === 'lookout' || placeId === 'lake' ? 'hike' : 'outing';
@@ -152,7 +155,7 @@ function regionalOuting(sim, r, rng, at, push, wd) {
 
 function leisureDay(r, wd, base, rng, h) {
   const { errand, parkVisit, pickCategory, min, sim } = h;
-  if (sim?.region && r.drives && wd >= 5 && rng.chance(0.45)) {
+  if (sim?.region && (r.drives || sim.world.custom) && wd >= 5 && rng.chance(0.45) && (!sim.world.custom || sim.world.outings?.length)) {
     // weekend outing first, local shopping later
     regionalOuting(sim, r, rng, base + hm(10) + min(rng.int(0, 120)), h.push, wd);
     if (rng.chance(0.4)) errand(base + hm(16) + min(rng.int(0, 60)), 'groceries', { reason: 'Weekend shop on the way home' });

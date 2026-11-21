@@ -59,6 +59,7 @@ export function dayCells(seed, day) {
 
 export class WeatherSystem {
   constructor(seed, state = {}) {
+    state ??= {};
     this.seed = seed;
     this.forced = state.forced ?? [];
     this.suppressUntil = state.suppressUntil ?? -1;

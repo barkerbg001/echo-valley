@@ -11,6 +11,7 @@ import { WeatherSystem } from './weather.js';
 import { VolcanoSystem } from './volcano.js';
 import { vehicleMethods, segIndex, pointAt } from './vehicles.js';
 import { animalMethods } from './animals.js';
+import { catchupMethods } from './catchup.js';
 import {
   TICK_SECONDS, WALK_SPEED, DAY, START_TIME, SAVE_VERSION, weekday, timeOfDay, formatClock, formatDayTime,
 } from './constants.js';
@@ -40,13 +41,23 @@ export class SaveError extends Error {
 
 export class Simulation {
   /** Create a regional world from a seed, warmed up to Monday 06:30. */
-  static create(seed, { startTime = START_TIME } = {}) {
-    const world = generateRegion(seed);
+  static create(seed, { startTime = START_TIME, style = 'coastal', names = null } = {}) {
+    const world = generateRegion(seed, { style, names });
     const pop = generateRegionPopulation(world);
     const sim = new Simulation(world, pop);
     sim.runUntil(startTime);
     sim.events = [];
     sim.log(`Welcome to ${world.names.city} and its neighbourhoods (seed “${world.seed}”).`);
+    return sim;
+  }
+
+  /** A simulation over a prebuilt world (custom maps). The world is used as-is, never regenerated. */
+  static fromWorld(world, pop, { startTime = START_TIME, warm = true } = {}) {
+    const sim = new Simulation(world, pop);
+    if (warm) sim.runUntil(startTime);
+    else sim.coarseJump(Math.floor(startTime / TICK_SECONDS) * TICK_SECONDS); // settle everyone for that time of day
+    sim.events = [];
+    sim.log(`Welcome to ${world.names.city}.`);
     return sim;
   }
 
@@ -74,7 +85,7 @@ export class Simulation {
       if (p.kind === 'park') this.parks[key] = p.id;
       if (p.kind === 'hub') this.hubs[key] = p.id;
     }
-    this.parkId = this.parks.main ?? this.parks.n1;
+    this.parkId = this.parks.main ?? this.parks.n1 ?? null;
     this.hubId = this.hubs.main ?? this.hubs.n1;
     this.households = pop.households;
     this.residents = pop.residents;
@@ -95,7 +106,7 @@ export class Simulation {
     this.stats = { weatherSkips: 0, weatherEarlyHome: 0, hazardReroutes: 0, drives: 0, taxis: 0, arrivals: {} };
     this.computeComponents();
     this.weather = this.region ? new WeatherSystem(this.seed, state?.weather) : null;
-    this.volcano = this.region ? new VolcanoSystem(this.seed, state?.volcano) : null;
+    this.volcano = this.region && world.volcano ? new VolcanoSystem(this.seed, state?.volcano, { dormant: !!world.volcano.dormant }) : null;
     this.volcanoState = this.volcano ? this.volcano.statusAt(0) : { status: 'quiet' };
     this.vehicles = [];
     this.vehicleById = {};
@@ -131,6 +142,7 @@ export class Simulation {
   }
 
   parkFor(r) {
+    if (r.parkId !== undefined) return r.parkId;
     return this.parks[r.districtId ?? 'main'] ?? this.parkId;
   }
 
@@ -139,7 +151,7 @@ export class Simulation {
   }
 
   districtName(id) {
-    return this.world.districts?.find((d) => d.id === id)?.name ?? id;
+    return this.world.districts?.find((d) => d.id === id)?.name ?? id ?? this.world.names?.city ?? '';
   }
 
   // ---------------------------------------------------------------------------
@@ -177,7 +189,7 @@ export class Simulation {
     this.t += TICK_SECONDS;
     const day = Math.floor(this.t / DAY);
     if (day !== prevDay) this.planAll(day);
-    if (this.region) this.updateHazards();
+    if (this.volcano) this.updateHazards();
     const t = this.t;
     for (const r of this.residents) {
       // idle and settled: nothing to do until the next scheduled event
@@ -472,6 +484,13 @@ export class Simulation {
         return false;
       }
       goal = leg.node;
+    } else if (this.world.driveFar && dest && r.drives) {
+      // Custom maps: one walking network, so car owners drive when the trip is long.
+      const far = this.driveLeg(r, anchor, dest, target);
+      if (far) {
+        leg = far;
+        goal = far.node;
+      }
     }
     const path = dest ? findPath(this.graph, anchor, goal, this.blockedFor(anchor)) : null;
     r.waiting = null;
@@ -523,6 +542,23 @@ export class Simulation {
     const to = this.rankIn(this.comp[dest.entrance]);
     if (from && to) return { kind: 'taxi', node: parking.spots[from.spotId].pedNode, spotId: from.spotId, destSpot: to.spotId };
     return null;
+  }
+
+  /** Car leg for a long trip inside one walking network, or null when walking is the better choice. */
+  driveLeg(r, anchor, dest, target) {
+    const a = this.graph.nodes[anchor];
+    const b = this.graph.nodes[dest.entrance];
+    if (!a || !b || Math.hypot(a.x - b.x, a.z - b.z) < this.world.driveFar) return null;
+    const car = this.vehicleById[`car-${r.householdId}`];
+    if (!car || car.state !== 'parked' || !car.spot) return null;
+    const from = this.world.parking.spots[car.spot];
+    const toId = this.parkingFor(target.placeId, r);
+    const to = toId && this.world.parking.spots[toId];
+    if (!from || !to || toId === car.spot || this.comp[from.pedNode] !== this.comp[anchor]) return null;
+    const pn = this.graph.nodes[from.pedNode];
+    if (Math.hypot(pn.x - a.x, pn.z - a.z) > 160) return null; // the car is not close by
+    if (!this.roadPath(from.roadNode, to.roadNode)) return null;
+    return { kind: 'car', vehicleId: car.id, node: from.pedNode, spotId: car.spot };
   }
 
   board(r, leg, target) {
@@ -943,7 +979,7 @@ export class Simulation {
   }
 
   triggerStorm(targetId = 'n1') {
-    const lm = this.landmark(targetId) ?? this.landmark('n1');
+    const lm = this.landmark(targetId) ?? this.landmark('n1') ?? this.world.landmarks?.[1] ?? { x: 0, z: 0, name: this.world.names?.city ?? 'the map' };
     const cell = this.weather.forceStorm({ x: lm.x, z: lm.z }, this.t, `Storm over ${lm.name}`);
     this.log(`⛈ A storm is sweeping in over ${lm.name}.`, { kind: 'weather', cellId: cell.id });
     return cell;
@@ -955,6 +991,7 @@ export class Simulation {
   }
 
   triggerEruption(opts = {}) {
+    if (!this.volcano) return null;
     const e = this.volcano.forceEruption(this.t, opts);
     this.updateHazards();
     this.log(`Tremors under ${this.world.volcano.name} — an eruption is building.`, { kind: 'volcano' });
@@ -965,7 +1002,7 @@ export class Simulation {
   sendHiker() {
     const cands = this.residents.filter((r) => r.drives && r.loc === r.homeId && !r.travel && !r.inVehicle && this.vehicleById[`car-${r.householdId}`]?.state === 'parked');
     const r = cands[0];
-    if (!r) return null;
+    if (!r || !this.places.lookout) return null;
     const item = { id: `${r.id}-hike-${this.t}`, at: this.t, activity: 'hike', placeId: 'lookout', dwell: 40 * 60, returnTo: r.homeId, reason: 'Hiking up to the crater lookout' };
     r.plan.push({ ...item, status: 'pending' });
     this.startItem(r, item);
@@ -976,7 +1013,7 @@ export class Simulation {
   regionStatus() {
     if (!this.region) return null;
     const w = this.world;
-    const spots = [
+    const spots = w.statusAreas ?? [
       ...w.districts.map((d) => ({ id: d.id, name: d.name, x: d.center.x, z: d.center.z })),
       { id: 'beach', name: w.names.beach, x: w.beach.center.x, z: w.beach.center.z },
       { id: 'wild', name: w.names.forest, x: w.trailhead.x, z: w.trailhead.z },
@@ -984,7 +1021,7 @@ export class Simulation {
     ];
     return {
       areas: spots.map((s) => ({ ...s, weather: this.weather.at(s.x, s.z, this.t).state })),
-      volcano: { name: w.volcano.name, status: this.volcanoState.status, until: this.volcanoState.until },
+      volcano: w.volcano ? { name: w.volcano.name, status: this.volcanoState.status, until: this.volcanoState.until, dormant: !!w.volcano.dormant } : null,
       cells: this.weather.activeCells(this.t),
       hazards: this.hazards.size,
       closures: this.closures.size,
@@ -1106,10 +1143,10 @@ export class Simulation {
         info.groups.push({ title: 'Recent customers', people: visitors.map((v) => ({ id: v.residentId, name: this.byId[v.residentId].name, detail: formatDayTime(v.t) })) });
       }
     } else if (plot.kind === 'office' || plot.kind === 'civic') {
-      info.description = plot.kind === 'civic' ? 'Town Hall — council offices, weekdays 09:00–16:30' : 'Offices — weekdays 08:30–17:30';
+      info.description = plot.kind === 'civic' ? 'Town Hall — council offices, weekdays 09:00–16:30' : `${this.world.custom ? 'Workplace' : 'Offices'} — weekdays 08:30–17:30`;
       info.hours = place.hours.map((h, i) => ({ day: i, hours: h ? `${formatClock(h[0])}–${formatClock(h[1])}` : 'Closed' }));
       info.openNow = this.isOpen(place, this.t);
-      info.groups = [{ title: 'Staff (commute in)', people: this.residents.filter((r) => r.workplaceId === id).map((r) => ({ id: r.id, name: r.name, detail: `${this.districtName(r.districtId)}${r.drives ? ' · drives' : ' · taxi'}` })) }];
+      info.groups = [{ title: this.world.custom ? 'Staff' : 'Staff (commute in)', people: this.residents.filter((r) => r.workplaceId === id).map((r) => ({ id: r.id, name: r.name, detail: `${this.districtName(r.districtId)}${r.drives ? ' · drives' : ' · taxi'}` })) }];
     } else if (plot.kind === 'carpark') {
       const ids = this.world.parking?.lots[id] ?? [];
       const parked = this.vehicles.filter((v) => v.state === 'parked' && ids.includes(v.spot));
@@ -1135,6 +1172,8 @@ export class Simulation {
       info.description = 'Harbour and pier — boats moor at the end of the pier';
     } else if (plot.kind === 'lake') {
       info.description = 'Lake in the hills — reached by the trail from the trailhead car park';
+    } else if (plot.description) {
+      info.description = plot.description;
     } else if (plot.kind === 'lookout') {
       const closed = this.hazards.size > 0;
       info.description = closed ? 'Crater lookout — CLOSED: trails near the summit are shut during the eruption' : 'Crater lookout on the volcano’s rim — reached by the Crater and Ridge trails';
@@ -1151,6 +1190,7 @@ export class Simulation {
       kind: this.region ? 'region' : 'neighbourhood',
       savedAt: null,
       seed: this.seed,
+      gen: this.world.custom ? { custom: true } : this.world.style && this.world.style !== 'coastal' || this.world.nameOverride ? { style: this.world.style, names: this.world.nameOverride ?? null } : undefined,
       t: this.t,
       acc: this.acc,
       closures: [...this.closures],
@@ -1171,13 +1211,15 @@ export class Simulation {
     };
   }
 
-  static restore(raw) {
+  /** `world` (optional) is a prebuilt world to restore onto — required for custom maps. */
+  static restore(raw, { world: given = null } = {}) {
     if (!raw || typeof raw !== 'object') throw new SaveError('Save is empty');
     if (raw.version !== SAVE_VERSION) throw new SaveError(`Unsupported save version ${raw.version} (older single-neighbourhood saves are not supported)`);
     if (typeof raw.seed !== 'string' || !Number.isFinite(raw.t) || !Array.isArray(raw.residents)) throw new SaveError('Save is missing required fields');
     const data = JSON.parse(JSON.stringify(raw));
     const legacy = data.kind === 'neighbourhood';
-    const world = legacy ? generateWorld(data.seed) : generateRegion(data.seed);
+    if (data.gen?.custom && !given) throw new SaveError('This save belongs to a custom map and needs its map data');
+    const world = given ?? (legacy ? generateWorld(data.seed) : generateRegion(data.seed, { style: data.gen?.style ?? 'coastal', names: data.gen?.names ?? null }));
     const sim = new Simulation(world, { households: data.households, residents: data.residents }, { restoring: true, state: data });
     for (const s of data.openedShops ?? []) sim.openShop(s.plotId, s.type, { silent: true });
     sim.openedShops = (data.openedShops ?? []).slice();
@@ -1207,18 +1249,18 @@ export class Simulation {
       sim.taxiSeq = data.taxiSeq ?? 0;
       sim.animals = data.animals ?? [];
       for (const r of sim.residents) if (r.inVehicle && !sim.vehicleById[r.inVehicle]) throw new SaveError(`Resident ${r.id} is in a missing vehicle`);
-      sim.volcanoState = sim.volcano.statusAt(sim.t);
+      if (sim.volcano) sim.volcanoState = sim.volcano.statusAt(sim.t);
     }
     sim.graphVersion++;
     return sim;
   }
 }
 
-Object.assign(Simulation.prototype, vehicleMethods, animalMethods);
+Object.assign(Simulation.prototype, vehicleMethods, animalMethods, catchupMethods);
 
 export function roleLabel(r) {
   switch (r.role) {
-    case 'worker': return r.cityJob ? 'Shop worker in the city' : 'Shop worker';
+    case 'worker': return r.title ?? (r.cityJob ? 'Shop worker in the city' : 'Shop worker');
     case 'teacher': return 'Teacher';
     case 'marshal': return 'Taxi rank marshal';
     case 'commuter': return 'Commutes to the city';

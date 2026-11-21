@@ -42,6 +42,12 @@ export function routeFromPath(roads, path, startPt, endPt, startKey = null) {
   }
   if (!path.edges.length) push({ ...roads.nodes[path.nodes[0]], node: path.nodes[0] }, startKey, 'street');
   push(endPt, null, 'street');
+  if (pts.length < 2) {
+    // start, junction and destination coincide: keep a valid (zero-length) segment
+    pts.push({ x: endPt.x, z: endPt.z, node: null });
+    keys.push(null);
+    kinds.push('street');
+  }
   const cum = [0];
   for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z));
   return { pts, keys, kinds, cum, length: cum[cum.length - 1], edges: path.edges.slice() };
@@ -79,9 +85,11 @@ export const vehicleMethods = {
       this.addVehicle({ id: `car-${hh.id}`, kind: 'car', color, householdId: hh.id, ownerId: hh.carOwner, homeSpot: spotId, state: 'parked', spot: spotId });
     }
     // Ambient city traffic: loops between random city junctions.
-    const cityNodes = w.roads.nodeOrder.filter((id) => w.roads.nodes[id].district === 'city');
+    let cityNodes = w.roads.nodeOrder.filter((id) => w.roads.nodes[id].district === 'city');
+    if (!cityNodes.length) cityNodes = w.roads.nodeOrder.slice();
     const rng = subRng(this.seed, 'traffic');
-    for (let k = 0; k < 7; k++) {
+    const trafficN = cityNodes.length < 2 ? 0 : w.traffic?.cars ?? 7;
+    for (let k = 0; k < trafficN; k++) {
       const start = rng.pick(cityNodes);
       const v = this.addVehicle({ id: `traffic-${k}`, kind: 'traffic', color: rng.pick(['#e8e8e0', '#555b66', '#b33939', '#2d6a9f', '#e1b12c']), state: 'parked', spot: null, at: start, trips: 0 });
       v.x = w.roads.nodes[start].x;
@@ -89,8 +97,10 @@ export const vehicleMethods = {
       this.nextTrafficTrip(v);
     }
     // Delivery vans on the regional roads.
-    const gateways = w.roads.nodeOrder.filter((id) => ['city', 'n1', 'n2'].includes(w.roads.nodes[id].district));
-    for (let k = 0; k < 2; k++) {
+    let gateways = w.roads.nodeOrder.filter((id) => ['city', 'n1', 'n2'].includes(w.roads.nodes[id].district));
+    if (!gateways.length) gateways = cityNodes;
+    const vanN = gateways.length < 2 ? 0 : w.traffic?.vans ?? 2;
+    for (let k = 0; k < vanN; k++) {
       const start = rng.pick(gateways);
       const v = this.addVehicle({ id: `van-${k}`, kind: 'van', color: '#f4f1e8', state: 'parked', spot: null, at: start, trips: 0 });
       v.x = w.roads.nodes[start].x;
@@ -98,8 +108,7 @@ export const vehicleMethods = {
       this.nextTrafficTrip(v);
     }
     // Boats in the harbour.
-    w.boatRoute.forEach((_, k) => void k);
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (w.boatRoute?.length >= 2 ? 2 : 0); k++) {
       const b = this.addVehicle({ id: `boat-${k}`, kind: 'boat', color: k ? '#d64541' : '#f2f2ea', name: k ? 'Fishing boat Kittiwake' : 'Harbour ferry Seaspray', state: 'docked', wp: 0, until: this.t + k * 1500, purpose: 'Moored at the pier' });
       const p = w.boatRoute[0];
       b.x = p.x + k * 6;
@@ -149,6 +158,7 @@ export const vehicleMethods = {
     const place = this.places[placeId];
     if (!place) return null;
     if (driver && placeId === driver.homeId) return w.parking.homeSpot[placeId] ?? null;
+    if (w.parking.placeSpot?.[placeId]) return w.parking.placeSpot[placeId];
     const comp = this.comp[place.entrance];
     // nearest lot / rank in the same walking network
     let best = null;
@@ -196,7 +206,7 @@ export const vehicleMethods = {
     v.status = 'Driving';
     v.waited = 0;
     v.roadWait = null;
-    this.spotOcc[toSpotId] ??= v.id; // reserve
+    if (!w.parking.spots[toSpotId].shared) this.spotOcc[toSpotId] ??= v.id; // reserve
     return true;
   },
 
@@ -204,7 +214,8 @@ export const vehicleMethods = {
     const w = this.world;
     const rng = subRng(this.seed, 'traffic', v.id, v.trips++);
     this._trafficPools ??= {};
-    const pool = (this._trafficPools[v.kind] ??= w.roads.nodeOrder.filter((id) => (v.kind === 'van' ? ['city', 'n1', 'n2'].includes(w.roads.nodes[id].district) : w.roads.nodes[id].district === 'city')));
+    let pool = (this._trafficPools[v.kind] ??= w.roads.nodeOrder.filter((id) => (v.kind === 'van' ? ['city', 'n1', 'n2'].includes(w.roads.nodes[id].district) : w.roads.nodes[id].district === 'city')));
+    if (!pool.length) pool = this._trafficPools[v.kind] = w.roads.nodeOrder.slice();
     for (let k = 0; k < 6; k++) {
       const to = rng.pick(pool);
       if (to === v.at) continue;
@@ -217,7 +228,7 @@ export const vehicleMethods = {
       v._seg = 0;
       v.state = 'driving';
       v.target = to;
-      v.purpose = v.kind === 'van' ? `Delivering to ${districtName(this, n.district)}` : 'Driving around the city centre';
+      v.purpose = v.kind === 'van' ? `Delivering to ${districtName(this, n.district)}` : w.custom ? 'Driving through town' : 'Driving around the city centre';
       v.status = 'Driving';
       return true;
     }

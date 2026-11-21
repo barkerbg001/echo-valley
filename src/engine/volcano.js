@@ -12,8 +12,10 @@ export function dayEpisode(seed, day) {
 }
 
 export class VolcanoSystem {
-  constructor(seed, state = {}) {
+  constructor(seed, state = {}, { dormant = false } = {}) {
     this.seed = seed;
+    this.dormant = dormant; // dormant peaks only erupt when forced
+    state ??= {};
     this.forced = state.forced ?? [];
     this.last = state.last ?? 'quiet';
   }
@@ -26,7 +28,7 @@ export class VolcanoSystem {
     const d = Math.floor(t / DAY);
     const out = [];
     this.cache ??= new Map();
-    for (const day of [d - 1, d]) {
+    for (const day of this.dormant ? [] : [d - 1, d]) {
       if (day < 0) continue;
       if (!this.cache.has(day)) {
         this.cache.set(day, dayEpisode(this.seed, day));

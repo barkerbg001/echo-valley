@@ -12,13 +12,20 @@ export const REGION_ATTEMPTS = 6;
 export const HAZARD_RADIUS = 205; // trails within this distance of the crater close during eruptions
 const SEA_LEVEL = 0;
 
-export function generateRegion(seed, { maxAttempts = REGION_ATTEMPTS } = {}) {
+export const REGION_STYLES = ['coastal', 'island', 'valley'];
+
+/**
+ * Options: style ('coastal' default | 'island' | 'valley') changes the terrain; `names` overrides
+ * the seeded place names (used by planets so regions don't share names). Seeds generated without
+ * options are unchanged from earlier versions, so old saves regenerate identically.
+ */
+export function generateRegion(seed, { maxAttempts = REGION_ATTEMPTS, style = 'coastal', names = null } = {}) {
   const seedStr = String(seed ?? '').trim() || 'neighbourhood';
   let last = [];
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     let world;
     try {
-      world = buildRegion(seedStr, attempt);
+      world = buildRegion(seedStr, attempt, style, names);
     } catch (err) {
       last = [`Layout error: ${err.message}`];
       continue;
@@ -199,7 +206,7 @@ function samples(a, b, step = 4) {
 
 // ---------------------------------------------------------------------------------------
 
-function buildRegion(seed, attempt) {
+function buildRegion(seed, attempt, style = 'coastal', nameOverride = null) {
   const rng = subRng(seed, 'region', attempt);
   const tseed = `${seed}#${attempt}`;
   const seaAngle = rng.float(0, Math.PI * 2);
@@ -217,19 +224,27 @@ function buildRegion(seed, attempt) {
     beach: rng.pick(REGION_NAMES.beach),
     lake: rng.pick(REGION_NAMES.lake),
   };
+  if (nameOverride) Object.assign(names, nameOverride);
 
   // --- Volcano (inland) and terrain ------------------------------------------------
   const volcanoPerp = (rng.chance(0.5) ? 1 : -1) * rng.float(120, 260);
   let vc = toXZ(-540 + rng.float(-30, 20), volcanoPerp);
   vc = { x: Math.max(-HALF + 235, Math.min(HALF - 235, vc.x)), z: Math.max(-HALF + 235, Math.min(HALF - 235, vc.z)) };
   const volcano = { x: vc.x, z: vc.z, r: 225, peak: rng.int(150, 180), crater: 40, craterDepth: 30, name: names.volcano };
-  const terrain = createTerrain(tseed, { seaAngle, volcano });
+  if (style === 'valley') volcano.dormant = true; // an old, quiet peak above the valley
+  const terrain = createTerrain(tseed, { seaAngle, volcano, style });
   const H = (x, z) => heightAt(terrain, x, z);
   const shoreAlong = (perp) => {
+    let seenLand = style === 'coastal';
     for (let a = -400; a < 800; a += 4) {
       const p = toXZ(a, perp);
-      if (!inRegion(p.x, p.z, 5)) return null;
-      if (H(p.x, p.z) <= SEA_LEVEL) return a;
+      if (!inRegion(p.x, p.z, 5)) {
+        if (!seenLand) continue;
+        return null;
+      }
+      const wet = H(p.x, p.z) <= SEA_LEVEL;
+      if (wet && seenLand) return a;
+      if (!wet) seenLand = true;
     }
     return null;
   };
@@ -839,8 +854,8 @@ function buildRegion(seed, attempt) {
     else if (h < SEA_LEVEL) b = BIOME.sea;
     else if (placed.some((d) => inRect(x, z, expand(d.rect, 2)))) b = BIOME.urban;
     else if (h < 2.2) b = BIOME.beach;
-    else if (vr < volcano.r * 0.62) b = BIOME.volcanic;
-    else if (vr < volcano.r * 1.05) b = BIOME.rock;
+    else if (vr < volcano.r * 0.62) b = volcano.dormant ? (vr < volcano.r * 0.3 ? BIOME.rock : BIOME.hills) : BIOME.volcanic;
+    else if (vr < volcano.r * 1.05) b = volcano.dormant ? (forestAt(x, z) ? BIOME.forest : BIOME.hills) : BIOME.rock;
     else if (forestAt(x, z) && h < 70) b = BIOME.forest;
     else if (h > 38) b = BIOME.hills;
     else b = BIOME.grass;
@@ -917,7 +932,7 @@ function buildRegion(seed, attempt) {
   ];
 
   return {
-    kind: 'region', version: 2, seed, attempt, names, seaAngle, sea: { dx, dz },
+    kind: 'region', version: 2, seed, attempt, style, nameOverride, names, seaAngle, sea: { dx, dz },
     terrain, volcano, hazard: { x: volcano.x, z: volcano.z, r: HAZARD_RADIUS },
     districts, plots, places, graph: g, roads, crossings,
     blocks: districts.flatMap((d) => d.world.blocks),

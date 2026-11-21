@@ -18,7 +18,22 @@ const BIOME_COLORS = {
   8: '#7c7064', // rock
 };
 
-export const Terrain = memo(function Terrain({ world }) {
+const RELIEF = [[0, '#f2e6b8'], [3, '#b8d48a'], [15, '#8cbf6e'], [35, '#c9c27a'], [60, '#c49a62'], [95, '#9a7658'], [130, '#bdb3aa'], [170, '#f4f2ee']];
+export const RELIEF_LEGEND = RELIEF;
+const SEA_RELIEF = [[0, '#9fd0e6'], [-6, '#6aaed1'], [-16, '#3f82b4'], [-28, '#28568f']];
+
+/** Hypsometric tint with contour bands every 10 m (the "terrain" layer). */
+function reliefColor(c, h) {
+  const ramp = h >= 0 ? RELIEF : SEA_RELIEF;
+  let k = 0;
+  while (k < ramp.length - 2 && Math.abs(h) >= Math.abs(ramp[k + 1][0])) k++;
+  const f = Math.max(0, Math.min(1, (h - ramp[k][0]) / (ramp[k + 1][0] - ramp[k][0])));
+  c.set(ramp[k][1]).lerp(tmpC.set(ramp[k + 1][1]), f);
+  if (h > 0.5 && ((h % 10) + 10) % 10 < 1.1) c.multiplyScalar(0.72);
+}
+const tmpC = new THREE.Color();
+
+export const Terrain = memo(function Terrain({ world, relief = false, handlers = null, liveRef = null }) {
   const geom = useMemo(() => {
     const g = new THREE.PlaneGeometry(HALF * 2, HALF * 2, GRID_N - 1, GRID_N - 1);
     g.rotateX(-Math.PI / 2);
@@ -33,11 +48,14 @@ export const Terrain = memo(function Terrain({ world }) {
       const gi = j * GRID_N + i;
       const h = hs[gi];
       pos.setY(k, h);
-      c.set(BIOME_COLORS[world.biome[gi]] ?? '#9cc477');
-      // gentle height shading and a lighter tint up high
-      const shade = 0.92 + Math.min(0.18, Math.max(-0.12, h / 400));
-      c.multiplyScalar(shade);
-      if (world.biome[gi] === 0) c.lerp(new THREE.Color('#5d7f8c'), Math.min(0.75, -h / 25));
+      if (relief) reliefColor(c, h);
+      else {
+        c.set(BIOME_COLORS[world.biome[gi]] ?? '#9cc477');
+        // gentle height shading and a lighter tint up high
+        const shade = 0.92 + Math.min(0.18, Math.max(-0.12, h / 400));
+        c.multiplyScalar(shade);
+        if (world.biome[gi] === 0) c.lerp(tmpC.set('#5d7f8c'), Math.min(0.75, -h / 25));
+      }
       colors[k * 3] = c.r;
       colors[k * 3 + 1] = c.g;
       colors[k * 3 + 2] = c.b;
@@ -45,7 +63,17 @@ export const Terrain = memo(function Terrain({ world }) {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.computeVertexNormals();
     return g;
-  }, [world]);
+  }, [world, relief]);
+  // Live editing: brushes move vertices in place; colours catch up when the world is rebuilt.
+  if (liveRef) {
+    liveRef.current = (heights, cells) => {
+      const pos = geom.attributes.position;
+      for (const c of cells) pos.setY(c, heights[c]);
+      pos.needsUpdate = true;
+      geom.computeVertexNormals();
+      geom.computeBoundingSphere();
+    };
+  }
   const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), []);
   // Edge walls so the land block reads as a diorama from low angles (below the seabed, never at sea level).
   const skirt = useMemo(() => {
@@ -76,7 +104,7 @@ export const Terrain = memo(function Terrain({ world }) {
   }, [world]);
   return (
     <group>
-      <mesh geometry={geom} material={material} receiveShadow />
+      <mesh geometry={geom} material={material} receiveShadow name="terrain" {...(handlers ?? {})} />
       <mesh geometry={skirt} material={mat('#6b5a48', { side: THREE.DoubleSide })} />
     </group>
   );
@@ -108,23 +136,29 @@ const seaMaterial = (() => {
   return m;
 })();
 
-export const Water = memo(function Water({ world }) {
-  const seaGeo = useMemo(() => new THREE.PlaneGeometry(4200, 4200, 220, 220).rotateX(-Math.PI / 2), []);
+export const Water = memo(function Water({ world, segments = 220 }) {
+  // an inland valley's river stops at the edge of the tile; open sea runs to the horizon
+  const span = world.style === 'valley' ? HALF * 2 : 4200;
+  const seaGeo = useMemo(() => new THREE.PlaneGeometry(span, span, segments, segments).rotateX(-Math.PI / 2), [span, segments]);
   useFrame((_, dt) => {
     seaUniforms.uTime.value += Math.min(dt, 0.1);
   });
-  const river = useMemo(() => ribbon(world.river.map((p) => ({ x: p.x, z: p.z, y: p.y ?? 0.3 })), 7, () => 0), [world]);
+  const river = useMemo(() => ribbon((world.river ?? []).map((p) => ({ x: p.x, z: p.z, y: p.y ?? 0.3 })), 7, () => 0), [world]);
   const lake = world.lake;
   return (
     <group>
       <mesh geometry={seaGeo} material={seaMaterial} position={[0, 0, 0]} />
-      <mesh geometry={GEO.disc} material={mat('#4f9cc0', { roughness: 0.15, transparent: true, opacity: 0.9 })} position={[lake.x, lake.level + 0.9, lake.z]} scale={[lake.r + 2, 1, lake.r + 2]} />
+      {lake && <mesh geometry={GEO.disc} material={mat('#4f9cc0', { roughness: 0.15, transparent: true, opacity: 0.9 })} position={[lake.x, lake.level + 0.9, lake.z]} scale={[lake.r + 2, 1, lake.r + 2]} />}
       {river && <mesh geometry={river} material={mat('#4f9cc0', { roughness: 0.2, side: THREE.DoubleSide })} />}
     </group>
   );
 });
 
 /** Flat ribbon geometry along a polyline; y from yFn(x, z) unless points carry y. */
+export function mergeRibbonList(list) {
+  return mergeRibbons(list);
+}
+
 export function ribbon(pts, width, yFn, lift = 0, step = 3) {
   if (!pts || pts.length < 2) return null;
   const dense = [];
@@ -288,13 +322,16 @@ export const Lots = memo(function Lots({ world, ground }) {
   );
 });
 
-export const Nature = memo(function Nature({ world, ground }) {
+export const Nature = memo(function Nature({ world, ground, density = 1 }) {
   const data = useMemo(() => {
     const trunks = [];
     const round = [];
     const cone = [];
     const rocks = [];
-    for (const t of world.vegetation.trees) {
+    const all = world.vegetation.trees;
+    for (let n = 0; n < all.length; n++) {
+      const t = all[n];
+      if (density < 1 && ((n * 7919) % 100) / 100 >= density) continue; // quality: thin the forest evenly
       const y = ground.h(t.x, t.z);
       if (t.v === 2) {
         rocks.push({ x: t.x, y: y - 0.3, z: t.z, sx: 2.2 * t.s, sy: 1.4 * t.s, sz: 1.8 * t.s, ry: t.x });
@@ -305,9 +342,9 @@ export const Nature = memo(function Nature({ world, ground }) {
       else round.push({ x: t.x, y: y + 4.2 * t.s, z: t.z, sx: 4.4 * t.s, sy: 4 * t.s, sz: 4.4 * t.s });
     }
     // beach umbrellas and a lifeguard hut
-    const umbrellas = world.places.beach.spots.filter((_, k) => k % 2 === 0).map((s) => ({ x: s.x + 1.5, y: ground.h(s.x, s.z), z: s.z + 1.5 }));
+    const umbrellas = (world.places.beach?.spots ?? []).filter((_, k) => k % 2 === 0).map((s) => ({ x: s.x + 1.5, y: ground.h(s.x, s.z), z: s.z + 1.5 }));
     return { trunks, round, cone, rocks, umbrellas };
-  }, [world, ground]);
+  }, [world, ground, density]);
   const colors = ['#e4572e', '#29335c', '#f3a712', '#2b9348'];
   return (
     <group>

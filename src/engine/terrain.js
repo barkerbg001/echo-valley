@@ -42,22 +42,38 @@ export function fbm(seedHash, x, z, octaves = 4) {
 }
 
 /** Terrain object: heights on a GRID_N² vertex grid, plus biome tags per vertex. */
-export function createTerrain(seed, { seaAngle, volcano }) {
+export function createTerrain(seed, { seaAngle, volcano = null, style = 'coastal' }) {
   const sh = hashString(`${seed}|terrain`);
+  const island = style === 'island';
+  const valley = style === 'valley';
   const heights = new Float32Array(GRID_N * GRID_N);
   const dirX = Math.cos(seaAngle);
   const dirZ = Math.sin(seaAngle);
-  const coastAt = (perp) => 330 + 75 * fbm(sh + 7, perp / 320, 0.5, 2) + 22 * fbm(sh + 9, perp / 80, 3.1, 2);
+  const coastAt = (perp) => (valley ? 210 : 330) + 75 * fbm(sh + 7, perp / 320, 0.5, 2) + 22 * fbm(sh + 9, perp / 80, 3.1, 2);
+  // valley: the "sea" is a broad river with a far bank; island: land ends at a wobbly radius
+  const riverWidth = (perp) => 300 + 34 * fbm(sh + 31, perp / 260, 1.7, 2);
+  const islandR = (x, z) => {
+    const d = Math.hypot(x, z) || 1;
+    return 705 + 70 * fbm(sh + 21, (x / d) * 1.6, (z / d) * 1.6, 2);
+  };
   for (let j = 0; j < GRID_N; j++) {
     for (let i = 0; i < GRID_N; i++) {
       const x = -HALF + i * CELL;
       const z = -HALF + j * CELL;
       const along = x * dirX + z * dirZ; // distance toward the sea
       const perp = -x * dirZ + z * dirX;
-      const inland = coastAt(perp) - along; // >0 on land
+      let inland = coastAt(perp) - along; // >0 on land
+      let far = 0;
+      if (island) inland = Math.min(inland, islandR(x, z) - Math.hypot(x, z));
+      if (valley && inland < 0) {
+        far = -inland - riverWidth(perp);
+        if (far > 0) inland = far;
+        else inland = Math.max(inland, far); // depth follows the nearer bank
+      }
       let h;
       if (inland > 0) {
-        const hill = Math.max(0, fbm(sh, x / 260, z / 260, 4)) * 55 * Math.min(1, inland / 350);
+        const amp = far > 0 ? 95 : valley ? 68 : 55;
+        const hill = Math.max(far > 0 ? 0.25 : 0, fbm(sh, x / 260, z / 260, 4)) * amp * Math.min(1, inland / (far > 0 ? 160 : 350));
         const rough = fbm(sh + 3, x / 70, z / 70, 3) * 3;
         h = Math.min(inland * 0.045, 40) + hill + rough + 0.6;
         if (inland < 40) h = Math.min(h, 0.6 + inland * 0.05); // gentle beach slope
@@ -65,8 +81,8 @@ export function createTerrain(seed, { seaAngle, volcano }) {
         h = Math.max(-28, inland * 0.11) - 0.4;
       }
       // Volcano cone with crater
-      const vr = Math.hypot(x - volcano.x, z - volcano.z);
-      if (vr < volcano.r) {
+      const vr = volcano ? Math.hypot(x - volcano.x, z - volcano.z) : Infinity;
+      if (vr < (volcano?.r ?? 0)) {
         const rimK = 1 - volcano.crater / volcano.r;
         const rim = volcano.peak * Math.pow(rimK, 1.7);
         if (vr >= volcano.crater) h += volcano.peak * Math.pow(1 - vr / volcano.r, 1.7);
@@ -75,7 +91,7 @@ export function createTerrain(seed, { seaAngle, volcano }) {
       heights[j * GRID_N + i] = h;
     }
   }
-  return { seed, heights, dirX, dirZ, coastAt };
+  return { seed, heights, dirX, dirZ, coastAt, style };
 }
 
 export function idx(i, j) {

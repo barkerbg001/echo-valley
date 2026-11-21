@@ -25,7 +25,7 @@ export const animalMethods = {
     const w = this.world;
     const rng = subRng(this.seed, 'animals');
     let n = 0;
-    for (const [sp, count] of GROUPS) {
+    for (const [sp, count] of w.animalGroups ?? GROUPS) {
       const meta = SPECIES[sp];
       const pool = this.habitatPool(sp);
       if (!pool.length) continue;
@@ -49,6 +49,7 @@ export const animalMethods = {
 
   habitatPool(sp) {
     const h = this.world.habitats;
+    if (h.bySpecies) return h.bySpecies[sp] ?? [];
     if (sp === 'deer') return h.grass;
     if (sp === 'goat') return h.grass.filter((k) => this.world.terrain.heights[k] > 30 || this.world.biome[k] === this.world.BIOME.hills).concat(h.grass.length ? [] : []);
     if (sp === 'rabbit') return h.forest.filter((k) => this.nearBiome(k, 'grass'));
@@ -95,6 +96,7 @@ export const animalMethods = {
   },
 
   pickTarget(g, pool, rng, near, maxDist, prefer = null) {
+    if (!pool?.length) return null;
     for (let k = 0; k < 10; k++) {
       const c = cellCenter(pool[Math.floor(rng.next() * pool.length)]);
       const d = Math.hypot(c.x - near.x, c.z - near.z);
@@ -112,7 +114,7 @@ export const animalMethods = {
       const meta = SPECIES[g.species];
       const wx = this.weather ? this.weather.at(g.x, g.z, this.t).state : 'clear';
       const v = this.volcanoState?.status ?? 'quiet';
-      const dv = Math.hypot(g.x - this.world.volcano.x, g.z - this.world.volcano.z);
+      const dv = this.world.volcano ? Math.hypot(g.x - this.world.volcano.x, g.z - this.world.volcano.z) : Infinity;
       const hour = timeOfDay(this.t) / 3600;
       const danger = v === 'active' && dv < 520;
       const wet = !meta.flies ? wx === 'rain' || wx === 'storm' : wx === 'storm';
@@ -144,7 +146,7 @@ export const animalMethods = {
     const rng = subRng(this.seed, 'animal', g.id, g.decisions++);
     const w = this.world;
     const minutes = (a, b) => rng.int(a, b) * 60;
-    if (ctx.danger) {
+    if (ctx.danger && w.volcano) {
       const away = (c) => Math.hypot(c.x - w.volcano.x, c.z - w.volcano.z) > Math.hypot(g.x - w.volcano.x, g.z - w.volcano.z) + 120;
       const t = this.pickTarget(g, this.habitatPool(g.species), rng, g, 500, away);
       if (t) {

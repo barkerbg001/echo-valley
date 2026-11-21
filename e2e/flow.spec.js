@@ -1,64 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { trackErrors, openSeededRegion, waitRegion, pause, speed, groundY, aim, openPanel, overlaps as hudOverlaps } from './helpers.js';
 
 const SEED = 'maple-green-421';
 
-function trackErrors(page) {
-  const errors = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  page.on('pageerror', (e) => errors.push(String(e)));
-  return errors;
-}
-
 async function freshStart(page) {
-  await page.goto('/');
-  await page.evaluate(() => new Promise((res) => {
-    const r = indexedDB.deleteDatabase('neighbourhood-sim');
-    r.onsuccess = r.onerror = r.onblocked = () => res();
-  }));
-  await page.reload();
-  await waitReady(page);
+  await openSeededRegion(page, SEED);
 }
 
 async function waitReady(page) {
-  await expect(page.getByTestId('clock-time')).toBeVisible({ timeout: 90000 });
-  await page.waitForFunction(() => !!window.__nbhd?.sim && !!window.__nbhd.target?.(), null, { timeout: 90000 });
-  await page.waitForTimeout(800);
-}
-
-async function pause(page) {
-  const btn = page.getByTestId('play-pause');
-  if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
-}
-
-async function speed(page, label) {
-  await page.getByRole('button', { name: `Speed ${label}`, exact: true }).click();
-}
-
-/** Height of the terrain grid at x,z (test helper for click targets). */
-async function groundY(page, x, z) {
-  return page.evaluate(([x, z]) => {
-    const t = window.__nbhd.sim.world.terrain;
-    const N = Math.round(Math.sqrt(t.heights.length));
-    return t.heights[Math.round((z + 800) / 10) * N + Math.round((x + 800) / 10)];
-  }, [x, z]);
-}
-
-/** Camera-only convenience: aim at a world point and return its screen position. */
-async function aim(page, x, y, z, zoom = 60) {
-  await page.evaluate(([x, z, zoom, y]) => window.__nbhd.focus(x, z, zoom, y), [x, z, zoom, y]);
-  await page.waitForFunction(([x, z]) => {
-    const t = window.__nbhd.target();
-    return Math.hypot(t.x - x, t.z - z) < 3;
-  }, [x, z], { timeout: 30000 });
-  await page.waitForTimeout(500);
-  return page.evaluate(([x, y, z]) => window.__nbhd.project(x, y, z), [x, y, z]);
-}
-
-async function openPanel(page, name) {
-  const btn = page.locator('.tools button', { hasText: name });
-  if ((await btn.getAttribute('aria-pressed')) !== 'true') await btn.click();
+  await waitRegion(page);
 }
 
 test('regional walkthrough: places, driving, wildlife, boats, storm, eruption, reload', async ({ page, isMobile }, info) => {
@@ -71,7 +21,7 @@ test('regional walkthrough: places, driving, wildlife, boats, storm, eruption, r
 
   // 1. Jump between a neighbourhood, the city, wilderness, coast and volcano in one world.
   await pause(page);
-  await openPanel(page, 'Places');
+  await openPanel(page, 'Search');
   const landmarks = await page.evaluate(() => Object.fromEntries(window.__nbhd.sim.world.landmarks.map((l) => [l.id, l])));
   for (const id of ['n1', 'city', 'forest', 'beach', 'volcano']) {
     await page.getByTestId(`place-${id}`).click();
@@ -229,6 +179,9 @@ test('regional walkthrough: places, driving, wildlife, boats, storm, eruption, r
     };
   });
   await page.reload();
+  // the start screen offers to continue the most recent world, at the same place
+  await expect(page.getByTestId('home-continue')).toBeVisible({ timeout: 60000 });
+  await page.getByTestId('home-continue').click();
   await waitReady(page);
   const snapAfter = await page.evaluate((rid) => {
     const s = window.__nbhd.sim;
@@ -308,32 +261,17 @@ test('phone: core controls on a touch viewport without HUD overlaps', async ({ p
   test.setTimeout(600000);
   const errors = trackErrors(page);
   await freshStart(page);
-  const overlaps = async () => page.evaluate(() => {
-    const sel = ['.brand', '.tools', '.clock-card', '.status-strip', '.map-dock', '.side-left .panel', '.side-right .panel', '.notice', '.mode-banner', '.follow-badge', '.toast', '.dialog'];
-    const boxes = [];
-    for (const s of sel) for (const el of document.querySelectorAll(s)) {
-      const r = el.getBoundingClientRect();
-      const st = getComputedStyle(el);
-      if (r.width && r.height && st.display !== 'none' && st.visibility !== 'hidden') boxes.push({ s, r });
-    }
-    const hits = [];
-    for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
-      const A = boxes[a].r;
-      const B = boxes[b].r;
-      if (A.left < B.right - 1 && B.left < A.right - 1 && A.top < B.bottom - 1 && B.top < A.bottom - 1) hits.push(`${boxes[a].s} × ${boxes[b].s}`);
-    }
-    return { hits, overflow: document.documentElement.scrollWidth > window.innerWidth };
-  });
+  const overlaps = () => hudOverlaps(page);
   await page.screenshot({ path: info.outputPath('p1-initial.png') });
   expect(await overlaps()).toEqual({ hits: [], overflow: false });
   await page.getByTestId('play-pause').tap();
   await expect(page.getByTestId('play-pause')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Speed 60×', exact: true }).tap();
-  await page.locator('.tools button', { hasText: 'Places' }).tap();
-  await expect(page.locator('.places-panel')).toBeVisible();
+  await page.locator('.tools button', { hasText: 'Search' }).tap();
+  await expect(page.locator('.search-panel')).toBeVisible();
   expect(await overlaps()).toEqual({ hits: [], overflow: false });
   await page.getByTestId('place-city').tap();
-  await expect(page.locator('.places-panel')).toHaveCount(0);
+  await expect(page.locator('.search-panel')).toHaveCount(0);
   await page.locator('.tools button', { hasText: 'Scenarios' }).tap();
   await page.getByRole('button', { name: /Send a storm/ }).tap();
   await page.getByRole('button', { name: /Trigger eruption/ }).tap();

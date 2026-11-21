@@ -82,7 +82,7 @@ export const Town = memo(function Town({ world, worldVersion, regional = false }
       const r = p.rect;
       const color = {
         house: COLORS.lawn, shop: COLORS.paving, hub: '#c7bfae', school: COLORS.yard, park: COLORS.park, vacant: p.vacantLook?.dirt ? COLORS.dirt : '#b5bf8a',
-      }[p.kind];
+      }[p.kind] ?? COLORS.paving;
       add(color, { x: (r.x0 + r.x1) / 2, y: GROUND_Y, z: (r.z0 + r.z1) / 2, sx: r.x1 - r.x0 - 0.15, sy: 0.02, sz: r.z1 - r.z0 - 0.15 });
     }
     return groups;

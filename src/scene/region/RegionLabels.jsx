@@ -35,14 +35,16 @@ export function RegionLabels({ world, ground, status }) {
         const wxKey = l.district ?? (l.kind === 'coast' && l.id === 'beach' ? 'beach' : l.kind === 'wild' ? 'wild' : l.id === 'volcano' ? 'volcano' : null);
         const wx = wxKey ? areaWx[wxKey] : null;
         let extra = wx && wx !== 'clear' ? ` ${WX_ICON[wx]}` : '';
-        if (l.id === 'volcano' && status?.volcano) extra = ` · ${VOLCANO_TEXT[status.volcano.status]}`;
-        out.push({ id: l.id, text: `${l.name}${extra}`, x: l.x, z: l.z, y: ground.h(l.x, l.z) + (l.id === 'volcano' ? 40 : 30), cls: `region-label kind-${l.kind}${l.id === 'volcano' && status?.volcano?.status !== 'quiet' ? ` volcano-${status?.volcano?.status}` : ''}` });
+        if (l.id === 'volcano' && status?.volcano) extra = ` · ${status.volcano.dormant && status.volcano.status === 'quiet' ? 'dormant' : VOLCANO_TEXT[status.volcano.status]}`;
+        out.push({ id: `l-${l.id}`, text: `${l.name}${extra}`, x: l.x, z: l.z, y: ground.h(l.x, l.z) + (l.id === 'volcano' ? 40 : 30), cls: `region-label kind-${l.kind}${l.id === 'volcano' && status?.volcano?.status !== 'quiet' ? ` volcano-${status?.volcano?.status}` : ''}` });
       }
     }
     if (view.bucket !== 'far') {
       for (const l of world.landmarks.filter((x) => x.kind === 'quarter')) out.push({ id: l.id, text: l.name, x: l.x, z: l.z, y: ground.h(l.x, l.z) + 50, cls: 'landmark landmark-quarter' });
+      const named = new Set(view.bucket !== 'near' ? big.map((l) => l.plot).filter(Boolean) : []);
       for (const p of world.plots) {
-        if (!['school', 'park', 'hub', 'civic', 'harbour', 'lake', 'lookout'].includes(p.kind) && !(p.kind === 'carpark' && p.regional) && !(p.kind === 'shop' && p.playerBuilt)) continue;
+        if (named.has(p.id)) continue;
+        if (!['school', 'park', 'hub', 'civic', 'harbour', 'lake', 'lookout', 'monument', 'lighthouse', 'pier'].includes(p.kind) && !(world.custom && ['shop', 'office'].includes(p.kind)) && !(p.kind === 'carpark' && p.regional) && !(p.kind === 'shop' && p.playerBuilt)) continue;
         const x = p.building?.cx ?? p.center?.x ?? (p.rect.x0 + p.rect.x1) / 2;
         const z = p.building?.cz ?? p.center?.z ?? (p.rect.z0 + p.rect.z1) / 2;
         if (view.bucket === 'near' && Math.hypot(x - view.cx, z - view.cz) > 380) continue;

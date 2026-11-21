@@ -25,6 +25,7 @@ export function Volcano({ simRef, world, ground }) {
   const N = 46;
   const seeds = useMemo(() => Array.from({ length: N }, (_, k) => ({ a: (k * 2.39996) % (Math.PI * 2), r: (k % 7) * 1.6, phase: k / N })), []);
   const status = useRef('quiet');
+  const dormant = !!v.dormant;
   useFrame(({ clock }) => {
     const sim = simRef.current;
     if (!sim) return;
@@ -33,7 +34,8 @@ export function Volcano({ simRef, world, ground }) {
     const t = clock.elapsedTime;
     const active = st === 'active';
     const restless = st === 'restless';
-    lavaMat.emissiveIntensity = active ? 2.6 + Math.sin(t * 6) * 0.4 : restless ? 0.9 : 0.35;
+    lavaMat.emissiveIntensity = active ? 2.6 + Math.sin(t * 6) * 0.4 : restless ? 0.9 : dormant ? 0 : 0.35;
+    lavaMat.color.set(dormant && !active && !restless ? '#4f8fb0' : '#ff5a1f'); // a dormant crater holds a tarn
     glowMat.opacity = active ? 0.55 + Math.sin(t * 3) * 0.1 : restless ? 0.12 : 0;
     hazardMat.opacity = active ? 0.13 : 0;
     plumeMat.color.set(active ? '#4a4440' : '#f2f2f0');
@@ -41,7 +43,7 @@ export function Volcano({ simRef, world, ground }) {
     const m = plume.current;
     if (!m) return;
     const rise = active ? 90 : restless ? 45 : 14;
-    const count = active ? N : restless ? 26 : 6;
+    const count = active ? N : restless ? 26 : dormant ? 0 : 6;
     for (let k = 0; k < N; k++) {
       const s = seeds[k];
       if (k >= count) {

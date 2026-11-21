@@ -9,7 +9,7 @@ const WX_ICON = { clear: '☀', overcast: '☁', rain: '🌧', storm: '⛈' };
 const VOLCANO_ICON = { quiet: '🌋 quiet', restless: '🌋 restless', active: '🌋 ERUPTING' };
 
 /** Small regional map: terrain, roads, districts, weather cells, volcano state, view marker. Click to fly. */
-export function MiniMap({ world, status, focus, onJump, compact }) {
+export function MiniMap({ world, status, focus, onJump, compact, closures = null, placemarks = null, you = null }) {
   const canvas = useRef(null);
   const base = useMemo(() => {
     const N = Math.round(Math.sqrt(world.biome.length));
@@ -41,12 +41,32 @@ export function MiniMap({ world, status, focus, onJump, compact }) {
     ctx.drawImage(base, 0, 0, size, size);
     ctx.strokeStyle = '#3d3d40';
     ctx.lineWidth = 1.4;
+    const shut = new Set(closures ?? []);
     for (const id of world.roads.edgeOrder) {
       const e = world.roads.edges[id];
-      if (e.kind !== 'regional') continue;
+      if (e.kind !== 'regional' && !world.custom) continue;
+      ctx.strokeStyle = shut.has(id) ? '#ef4444' : '#3d3d40';
+      ctx.lineWidth = shut.has(id) ? 2.6 : 1.4;
       ctx.beginPath();
       e.pts.forEach((p, k) => (k ? ctx.lineTo(toPx(p.x), toPx(p.z)) : ctx.moveTo(toPx(p.x), toPx(p.z))));
       ctx.stroke();
+    }
+    // trails; hazard- or player-closed ones show red, like the route layer
+    for (const id of world.graph.edgeOrder) {
+      const e = world.graph.edges[id];
+      if (e.kind !== 'trail') continue;
+      const a = world.graph.nodes[e.a];
+      const b = world.graph.nodes[e.b];
+      ctx.strokeStyle = shut.has(id) ? '#ef4444' : 'rgba(110,84,50,0.8)';
+      ctx.lineWidth = shut.has(id) ? 2 : 0.9;
+      ctx.beginPath();
+      ctx.moveTo(toPx(a.x), toPx(a.z));
+      ctx.lineTo(toPx(b.x), toPx(b.z));
+      ctx.stroke();
+    }
+    if (world.custom) {
+      ctx.fillStyle = 'rgba(190,96,62,0.95)';
+      for (const p of world.plots) ctx.fillRect(toPx(p.rect.x0) - 0.5, toPx(p.rect.z0) - 0.5, Math.max(2, toPx(p.rect.x1) - toPx(p.rect.x0)), Math.max(2, toPx(p.rect.z1) - toPx(p.rect.z0)));
     }
     for (const d of world.districts) {
       ctx.fillStyle = d.kind === 'city' ? 'rgba(120,120,135,0.85)' : 'rgba(205,120,80,0.75)';
@@ -60,11 +80,28 @@ export function MiniMap({ world, status, focus, onJump, compact }) {
     }
     const v = world.volcano;
     const vs = status?.volcano?.status ?? 'quiet';
-    ctx.fillStyle = vs === 'active' ? '#ff4a10' : vs === 'restless' ? '#ffb347' : '#5a4a42';
-    ctx.beginPath();
-    ctx.arc(toPx(v.x), toPx(v.z), 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    if (vs === 'active') {
+    if (v) {
+      ctx.fillStyle = vs === 'active' ? '#ff4a10' : vs === 'restless' ? '#ffb347' : '#5a4a42';
+      ctx.beginPath();
+      ctx.arc(toPx(v.x), toPx(v.z), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const m of placemarks ?? []) {
+      ctx.fillStyle = '#e11d74';
+      ctx.beginPath();
+      ctx.arc(toPx(m.x), toPx(m.z), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (you) {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1f2937';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(toPx(you.x), toPx(you.z), 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (v && vs === 'active') {
       ctx.strokeStyle = '#ff3b2f';
       ctx.setLineDash([3, 2]);
       ctx.beginPath();
@@ -78,7 +115,7 @@ export function MiniMap({ world, status, focus, onJump, compact }) {
       const r = Math.max(4, Math.min(40, (focus.d / 1600) * size * 0.6));
       ctx.strokeRect(toPx(focus.x) - r, toPx(focus.z) - r, r * 2, r * 2);
     }
-  }, [base, world, status, focus, size]);
+  }, [base, world, status, focus, size, closures, placemarks, you]);
   return (
     <div className={`minimap ${compact ? 'compact' : ''}`}>
       <canvas
@@ -105,9 +142,11 @@ export function StatusStrip({ status, local }) {
       <span className={`chip wx wx-${local?.state ?? 'clear'}`} title="Weather where you're looking" data-testid="local-weather">
         {WX_ICON[local?.state ?? 'clear']} {local?.state ?? 'clear'}{local?.name ? ` · ${local.name}` : ''}
       </span>
-      <span className={`chip volcano volcano-${v.status}`} data-testid="volcano-status">
-        {VOLCANO_ICON[v.status]}{v.until && v.status !== 'quiet' ? ` until ${formatClock(v.until)}` : ''}
-      </span>
+      {v && (
+        <span className={`chip volcano volcano-${v.status}`} data-testid="volcano-status">
+          {v.dormant && v.status === 'quiet' ? '⛰ dormant' : VOLCANO_ICON[v.status]}{v.until && v.status !== 'quiet' ? ` until ${formatClock(v.until)}` : ''}
+        </span>
+      )}
       {status.hazards > 0 && <span className="chip warn">⚠ crater trails closed</span>}
       {status.closures > 0 && <span className="chip">🚧 {status.closures} closed</span>}
     </div>
@@ -151,8 +190,8 @@ export function PlacesPanel({ world, status, focus, onJump, onClose }) {
 }
 
 export function SandboxPanel({ world, status, onStorm, onClear, onErupt, onHiker, onClose }) {
-  const [target, setTarget] = useState('n1');
-  const opts = world.landmarks.filter((l) => ['city', 'suburb'].includes(l.kind) || ['beach', 'harbour', 'forest', 'hills'].includes(l.id));
+  const opts = world.landmarks.filter((l) => ['city', 'suburb'].includes(l.kind) || ['beach', 'harbour', 'forest', 'hills'].includes(l.id) || (world.custom && l.id !== 'region'));
+  const [target, setTarget] = useState(opts.find((l) => l.id === 'n1')?.id ?? opts[0]?.id ?? 'town');
   return (
     <PanelShell title="Scenarios" subtitle="Trigger events now — regular time keeps running" onClose={onClose} labelledBy="sandbox-title" className="sandbox-panel">
       <h3>Weather</h3>
@@ -167,12 +206,16 @@ export function SandboxPanel({ world, status, onStorm, onClear, onErupt, onHiker
         <button className="btn" onClick={onClear}>☀ Clear skies</button>
       </div>
       <p className="muted">Storms drift with the wind. Rain sends people home from parks and beaches, cancels outings, slows traffic, sends animals to shelter and keeps boats in harbour.</p>
-      <h3>{world.volcano.name}</h3>
-      <div className="btn-row">
-        <button className="btn danger" onClick={onErupt} disabled={status?.volcano?.status === 'active'}>🌋 Trigger eruption</button>
-        <button className="btn" onClick={onHiker}>🥾 Send a hiker up</button>
-      </div>
-      <p className="muted">An eruption closes trails within {Math.round(world.hazard.r)} m of the crater. Hikers turn back or switch to the lake, and wildlife moves away. Status now: <strong>{status?.volcano?.status}</strong>.</p>
+      {world.volcano ? (
+        <>
+          <h3>{world.volcano.name}</h3>
+          <div className="btn-row">
+            <button className="btn danger" onClick={onErupt} disabled={status?.volcano?.status === 'active'}>🌋 Trigger eruption</button>
+            {world.places.lookout && <button className="btn" onClick={onHiker}>🥾 Send a hiker up</button>}
+          </div>
+          <p className="muted">An eruption closes trails within {Math.round(world.hazard.r)} m of the crater. Hikers turn back{world.places.lake ? ' or switch to the lake' : ''}, and wildlife moves away.{world.volcano.dormant ? ' This peak is dormant: it only erupts if you wake it.' : ''} Status now: <strong>{status?.volcano?.status}</strong>.</p>
+        </>
+      ) : <p className="muted">This map has no volcano. Add one in the map editor to unlock eruptions.</p>}
     </PanelShell>
   );
 }

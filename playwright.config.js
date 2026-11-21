@@ -12,6 +12,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     channel: 'chrome', // use the locally installed Google Chrome
+    actionTimeout: 60000, // also bounds waitForFunction calls that don't set their own
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },

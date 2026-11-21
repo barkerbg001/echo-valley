@@ -40,7 +40,7 @@ export function sampleLight(hour) {
 const GREY = new THREE.Color('#8e979e');
 const STORM = new THREE.Color('#4f565e');
 
-export function Lighting({ simRef, span }) {
+export function Lighting({ simRef, span, shadows = true, shadowMap = 2048 }) {
   const sun = useRef();
   const hemi = useRef();
   const { scene, controls, camera } = useThree();
@@ -110,9 +110,9 @@ export function Lighting({ simRef, span }) {
       <primitive object={target} position={[0, 0, 0]} />
       <directionalLight
         ref={sun}
-        castShadow
+        castShadow={shadows}
         target={target}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[shadowMap, shadowMap]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
         shadow-camera-left={-ext}

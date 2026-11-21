@@ -579,7 +579,7 @@ function laneEndpoint(g, b, side, at) {
   return addNode(g, `${b.id}_lane_${side}`, p.x, p.z, 'sidewalk');
 }
 
-function houseBuilding(rect, face, rng) {
+export function houseBuilding(rect, face, rng) {
   const horiz = face === 'N' || face === 'S';
   const frontage = horiz ? rect.x1 - rect.x0 : rect.z1 - rect.z0;
   const depthAvail = horiz ? rect.z1 - rect.z0 : rect.x1 - rect.x0;
@@ -634,7 +634,7 @@ function hubBuilding(rect, face) {
   };
 }
 
-function officeBuilding(rect, face, rng, scale = 1) {
+export function officeBuilding(rect, face, rng, scale = 1) {
   const horiz = face === 'N' || face === 'S';
   const frontage = horiz ? rect.x1 - rect.x0 : rect.z1 - rect.z0;
   const depthAvail = horiz ? rect.z1 - rect.z0 : rect.x1 - rect.x0;
@@ -651,7 +651,7 @@ function officeBuilding(rect, face, rng, scale = 1) {
   };
 }
 
-function civicBuilding(rect, face, rng) {
+export function civicBuilding(rect, face, rng) {
   const f = frontInfo(rect, face, 9);
   const horiz = face === 'N' || face === 'S';
   return {
@@ -694,7 +694,7 @@ function hubSpots(b) {
   return spots;
 }
 
-function schoolBuilding(rect, face, rng) {
+export function schoolBuilding(rect, face, rng) {
   const f = frontInfo(rect, face, 4);
   const horiz = face === 'N' || face === 'S';
   const w = rect.x1 - rect.x0;

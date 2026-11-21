@@ -11,7 +11,8 @@ const alertMat = mat('#e8442e', { emissive: '#e8442e', emissiveIntensity: 0.6 })
  * Residents are updated imperatively each frame from the simulation —
  * no React state changes per frame.
  */
-export const Residents = memo(function Residents({ simRef, residents, selectedId, onSelect, mode, ground }) {
+export const Residents = memo(function Residents({ simRef, residents, selectedId, onSelect, mode, ground, lift = GROUND_Y }) {
+  const side = useRef({});
   const groups = useRef({});
   const alerts = useRef({});
   const headings = useRef({});
@@ -27,15 +28,24 @@ export const Residents = memo(function Residents({ simRef, residents, selectedId
       const vis = sim.isVisible(r);
       g.visible = vis;
       if (!vis) continue;
-      const x = r.px + (r.x - r.px) * a;
-      const z = r.pz + (r.z - r.pz) * a;
+      let x = r.px + (r.x - r.px) * a;
+      let z = r.pz + (r.z - r.pz) * a;
       const dx = r.x - r.px;
       const dz = r.z - r.pz;
       const moving = dx * dx + dz * dz > 1e-6;
       if (moving) headings.current[r.id] = Math.atan2(dx, dz);
       // bob while walking
       const bob = moving ? Math.abs(Math.sin(time * 9 + x)) * 0.12 : 0;
-      g.position.set(x, (ground ? ground.h(x, z) : 0) + GROUND_Y + bob, z);
+      // On roads without a separate pavement, people keep to the verge on their left.
+      const edge = r.travel ? sim.graph.edges[r.travel.edges[r.travel.i]] : null;
+      const want = edge?.roadside ? 5.2 : 0;
+      const cur = (side.current[r.id] = (side.current[r.id] ?? want) + (want - (side.current[r.id] ?? want)) * 0.08);
+      if (cur > 0.05) {
+        const hd = headings.current[r.id] ?? 0;
+        x += Math.cos(hd) * cur;
+        z -= Math.sin(hd) * cur;
+      }
+      g.position.set(x, (ground ? (ground.road ?? ground.h)(x, z) : 0) + lift + bob, z);
       g.rotation.y = headings.current[r.id] ?? 0;
       const al = alerts.current[r.id];
       if (al) {
