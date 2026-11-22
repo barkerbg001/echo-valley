@@ -3,3 +3,5 @@ dist
 test-results
 playwright-report
 *.log
+audio-preview/
+world-output/

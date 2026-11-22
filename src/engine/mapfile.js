@@ -143,8 +143,8 @@ export function decodeMap(text) {
 
 /** Seed-based worlds (planets and generated regions) export as a small recipe plus the player's own data. */
 export function encodeWorld(world) {
-  const { kind, name, seed, style, placemarks = [], tours = [], favourites = [] } = world;
-  return JSON.stringify({ format: WORLD_FORMAT, version: FILE_VERSION, app: 'Uniseed', exportedAt: new Date().toISOString(), world: { kind, name, seed, style: style ?? null, placemarks, tours, favourites } });
+  const { kind, name, seed, style, placemarks = [], tours = [], favourites = [], overlay = null } = world;
+  return JSON.stringify({ format: WORLD_FORMAT, version: FILE_VERSION, app: 'Uniseed', exportedAt: new Date().toISOString(), world: { kind, name, seed, style: style ?? null, placemarks, tours, favourites, overlay } });
 }
 
 export function decodeWorld(text) {
@@ -158,13 +158,14 @@ export function decodeWorld(text) {
   if (data?.format !== WORLD_FORMAT) throw new MapFileError('That is not a Uniseed world file', 'not-uniseed');
   if (!Number.isInteger(data.version) || data.version > FILE_VERSION) throw new MapFileError(`This world was made with a newer version of Uniseed (file version ${data.version})`, 'unsupported');
   const w = data.world;
-  if (!w || !['planet', 'region'].includes(w.kind) || typeof w.seed !== 'string' || !w.seed.trim()) throw new MapFileError('The file has invalid world data');
+  if (!w || !['planet', 'region', 'world'].includes(w.kind) || typeof w.seed !== 'string' || !w.seed.trim()) throw new MapFileError('The file has invalid world data');
   const list = (a, max) => (Array.isArray(a) ? a.slice(0, max).filter((x) => x && typeof x === 'object') : []);
   return {
     kind: w.kind, name: String(w.name ?? 'Imported world').slice(0, 60), seed: w.seed.trim().slice(0, 60), style: ['coastal', 'island', 'valley'].includes(w.style) ? w.style : null,
     placemarks: list(w.placemarks, 200).filter((p) => isNum(p.lat) && isNum(p.lon)).map((p) => ({ id: String(p.id ?? `pm${Math.abs(p.lat * 1000 | 0)}`), name: String(p.name ?? 'Placemark').slice(0, 60), lat: p.lat, lon: p.lon, regionId: typeof p.regionId === 'string' ? p.regionId : null, x: isNum(p.x) ? p.x : null, z: isNum(p.z) ? p.z : null })),
     tours: list(w.tours, 30).filter((t) => Array.isArray(t.stops)).map((t) => ({ id: String(t.id ?? 'tour'), name: String(t.name ?? 'Tour').slice(0, 60), stops: t.stops.slice(0, 40).filter((s) => s && typeof s === 'object') })),
     favourites: list(w.favourites, 100),
+    overlay: w.overlay && Array.isArray(w.overlay.roads) ? w.overlay : null, // road edits on a continuous planet (validated when opened)
   };
 }
 

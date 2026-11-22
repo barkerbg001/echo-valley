@@ -63,10 +63,13 @@ test('regional walkthrough: places, driving, wildlife, boats, storm, eruption, r
   await expect(page.getByTestId('play-pause')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('resident-activity')).toContainText('Driving to');
   await page.screenshot({ path: info.outputPath('03-driving.png') });
+  await pause(page); // choose the road with the car standing still, so it cannot drive onto it first
   const road = await page.evaluate((id) => {
     const s = window.__nbhd.sim;
     const v = s.vehicleById[s.byId[id].inVehicle];
-    const keys = v.route.keys.slice(2).filter((k) => k && k.startsWith('rd:'));
+    // only roads still ahead of the car: under software rendering it may be several roads into the drive by now
+    const at = v._seg ?? 0;
+    const keys = v.route.keys.slice(at + 2).filter((k) => k && k.startsWith('rd:'));
     if (!keys.length) return null;
     const e = s.world.roads.edges[keys[keys.length - 1].slice(0, -1)];
     const k = Math.max(1, Math.floor(e.pts.length / 2));
@@ -75,7 +78,6 @@ test('regional walkthrough: places, driving, wildlife, boats, storm, eruption, r
     return { id: e.id, vehicle: v.id, x: (m.x + p.x) / 2, z: (m.z + p.z) / 2 };
   }, who.id);
   if (road) {
-    await pause(page);
     await page.locator('.follow-badge').getByRole('button', { name: 'Stop following' }).click();
     await page.locator('.tools button', { hasText: 'Close path' }).click();
     const pt = await aim(page, road.x, (await groundY(page, road.x, road.z)) + 0.6, road.z, 90);
@@ -84,7 +86,7 @@ test('regional walkthrough: places, driving, wildlife, boats, storm, eruption, r
     const after = await page.evaluate(([vid, eid]) => {
       const s = window.__nbhd.sim;
       const v = s.vehicleById[vid];
-      return { closed: s.closures.has(eid), still: v.route ? v.route.keys.slice(1).map((k) => k && k.slice(0, -1)).includes(eid) : false };
+      return { closed: s.closures.has(eid), still: v.route ? v.route.keys.slice((v._seg ?? 0) + 1).map((k) => k && k.slice(0, -1)).includes(eid) : false };
     }, [road.vehicle, road.id]);
     expect(after.closed).toBe(true);
     expect(after.still).toBe(false);

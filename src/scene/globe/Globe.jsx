@@ -62,12 +62,13 @@ function Planet({ planet, quality, clockRef, clouds }) {
     uniforms.lightCount.value = Math.min(MAX_LIGHTS, planet.regions.length);
     // a quick coarse pass first so the globe is never blank, then the full-resolution pass
     (async () => {
-      await paintPlanet(planet, canvas, 256, { signal: ctl.signal });
+      const paint = planet.paint ?? ((c, w, o) => paintPlanet(planet, c, w, o)); // continuous worlds bring their own painter
+      await paint(canvas, 256, { signal: ctl.signal });
       if (ctl.signal.aborted) return;
       tex.needsUpdate = true;
       uniforms.ready.value = 1;
       const full = document.createElement('canvas');
-      if (await paintPlanet(planet, full, q.globeTex, { signal: ctl.signal })) {
+      if (await paint(full, q.globeTex, { signal: ctl.signal })) {
         canvas.width = full.width;
         canvas.height = full.height;
         canvas.getContext('2d').drawImage(full, 0, 0);
@@ -199,12 +200,12 @@ function Marker({ at, children, front = false }) {
   );
 }
 
-function GlobeRig({ apiRef, sensitivity, reducedMotion, autoRotate, interactive, initial, regions, onEnterRegion, onUserInput, onPick, statsRef }) {
+function GlobeRig({ apiRef, sensitivity, reducedMotion, autoRotate, interactive, initial, regions, onEnterRegion, onUserInput, onPick, statsRef, onDescend, descendAlt = 0, minAlt = 1.06 }) {
   const controls = useRef();
   const { camera, gl, size } = useThree();
   const anim = useRef(null);
   const cb = useRef({});
-  cb.current = { onEnterRegion, onUserInput, onPick };
+  cb.current = { onEnterRegion, onUserInput, onPick, onDescend };
   const rm = useRef(reducedMotion);
   rm.current = reducedMotion;
 
@@ -287,11 +288,16 @@ function GlobeRig({ apiRef, sensitivity, reducedMotion, autoRotate, interactive,
         const k = Math.min(0.22, 0.1 + (alt - 1) * 0.03);
         camera.position.copy(dir.lerp(p, k).normalize().multiplyScalar(alt));
       }
+      // continuous worlds: keep zooming and you descend to the surface under the cursor (or the centre)
+      if (descendAlt && alt < descendAlt) {
+        cb.current.onDescend?.(vecToLatLon(p ?? camera.position));
+        return;
+      }
       // close above a region → drop into it
-      if (alt < 1.16) {
+      if (alt < 1.16 && cb.current.onEnterRegion) {
         const dir = camera.position.clone().normalize();
         const near = regions.map((r) => ({ r, a: Math.acos(Math.min(1, dir.dot(V(r.vec)))) })).sort((a, b) => a.a - b.a)[0];
-        if (near && near.a < 0.07) cb.current.onEnterRegion?.(near.r.id);
+        if (near && near.a < 0.07) cb.current.onEnterRegion(near.r.id);
       }
     };
     const pd = (e) => {
@@ -310,7 +316,7 @@ function GlobeRig({ apiRef, sensitivity, reducedMotion, autoRotate, interactive,
       el.removeEventListener('pointerdown', pd);
       el.removeEventListener('pointerup', pu);
     };
-  }, [gl, camera, interactive, regions]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gl, camera, interactive, regions, descendAlt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const typing = (e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
@@ -369,7 +375,7 @@ function GlobeRig({ apiRef, sensitivity, reducedMotion, autoRotate, interactive,
       enablePan={false}
       enableDamping
       dampingFactor={0.1}
-      minDistance={1.06}
+      minDistance={minAlt}
       maxDistance={6}
       zoomSpeed={0.7 * sensitivity}
       autoRotateSpeed={0.35}
@@ -389,7 +395,7 @@ function GlobeRig({ apiRef, sensitivity, reducedMotion, autoRotate, interactive,
 export function Globe({
   planet, clockRef, quality = 'medium', sensitivity = 1, reducedMotion = false, interactive = true, autoRotate = false, apiRef, initial,
   showLabels = true, showGrid = false, showClouds = true, regionImages = {}, placemarks = [], ruler = [], badges = {},
-  onSelectRegion, onEnterRegion, onUserInput, onPick, onSelectPlacemark, statsRef, selectedRegion = null,
+  onSelectRegion, onEnterRegion, onUserInput, onPick, onSelectPlacemark, statsRef, selectedRegion = null, onDescend, descendAlt = 0, minAlt = 1.06, pin = null,
 }) {
   const q = QUALITY[quality] ?? QUALITY.medium;
   const fallbackApi = useRef(null);
@@ -419,6 +425,12 @@ export function Globe({
           <meshBasicMaterial color="#ff4fa3" />
         </mesh>
       ))}
+      {pin && (
+        <mesh position={V(latLonToVec(pin.lat, pin.lon)).multiplyScalar(1.004)}>
+          <sphereGeometry args={[0.009, 12, 8]} />
+          <meshBasicMaterial color="#ffd23f" />
+        </mesh>
+      )}
       {showLabels && planet.regions.map((r) => (
         <Marker key={r.id} at={r} front>
           <button
@@ -441,7 +453,7 @@ export function Globe({
       ))}
       <GlobeRig
         apiRef={apiRef ?? fallbackApi} sensitivity={sensitivity} reducedMotion={reducedMotion} autoRotate={autoRotate} interactive={interactive} initial={initial}
-        regions={planet.regions} onEnterRegion={onEnterRegion} onUserInput={onUserInput} onPick={onPick} statsRef={statsRef}
+        regions={planet.regions} onEnterRegion={onEnterRegion} onUserInput={onUserInput} onPick={onPick} statsRef={statsRef} onDescend={onDescend} descendAlt={descendAlt} minAlt={minAlt}
       />
     </Canvas>
   );

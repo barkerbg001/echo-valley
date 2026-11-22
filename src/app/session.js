@@ -23,6 +23,14 @@ export function defaultPlanetRecord() {
   };
 }
 
+export const WORLD_ID = 'world-default';
+export const WORLD_SEED = 'uniseed-prime';
+
+/** The default continuous planet (generation 2: one surface, no separate regions). */
+export function defaultWorldRecord() {
+  return { id: WORLD_ID, kind: 'world', gen: 2, name: 'Uniseed Prime', seed: WORLD_SEED, createdAt: Date.now(), lastPlayed: null, thumbnail: null, builtin: true, resume: null, placemarks: [], tours: [], favourites: [], recents: [], overlay: { version: 1, roads: [] }, sim: null };
+}
+
 export function newWorldRecord(kind, { name, seed, style = null }) {
   return {
     id: lib.newId(kind === 'map' ? 'map' : 'w'), kind, name, seed, style, createdAt: Date.now(), lastPlayed: null, thumbnail: null,

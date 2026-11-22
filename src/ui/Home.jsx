@@ -1,14 +1,17 @@
 // Start screen, world library, settings and the Create Map dialog.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Globe } from '../scene/globe/Globe.jsx';
-import { createPlanet, WORLD_START } from '../engine/planet.js';
+import { latLonToVec } from '../engine/geo.js';
+import { buildManifest } from '../world/manifest.js';
+import { paintWorld } from '../scene/world/paint.js';
+import { WORLD_START } from '../world/sim.js';
 import { TEMPLATES, MAP_SIZES } from '../engine/custommap.js';
 import { randomSeedString } from '../engine/rng.js';
-import { QUALITY, prefersReducedMotion } from '../persistence/settings.js';
+import { QUALITY, RENDER_DISTANCE, detailRadius, prefersReducedMotion } from '../persistence/settings.js';
 import { FILE_EXTENSION } from '../engine/mapfile.js';
 
-const KIND_LABEL = { planet: 'Planet', region: 'Region', map: 'Created map' };
-const KIND_ICON = { planet: '🪐', region: '🏞', map: '🗺' };
+const KIND_LABEL = { world: 'Planet', planet: 'Classic planet (four separate regions)', region: 'Region', map: 'Created map' };
+const KIND_ICON = { world: '🪐', planet: '🪐', region: '🏞', map: '🗺' };
 
 function when(ts) {
   if (!ts) return 'Never played';
@@ -21,7 +24,16 @@ function when(ts) {
 }
 
 export function StartScreen({ webgl, settings, continueWorld, worldCount, draft, onContinue, onExplore, onCreate, onWorlds, onSettings, onResumeDraft }) {
-  const planet = useMemo(() => createPlanet(), []);
+  // the menu planet is the real default world, painted from the same generator you will land on
+  const [planet, setPlanet] = useState(null);
+  useEffect(() => {
+    if (!webgl) return undefined;
+    const id = setTimeout(() => {
+      const m = buildManifest('uniseed-prime');
+      setPlanet({ hash: m.hash, paint: (c, w, o) => paintWorld(m, c, w, o), cities: m.settlements.filter((s) => s.kind === 'city').map((s) => s.name), regions: m.settlements.filter((s) => s.kind === 'city').map((s) => ({ id: s.id, name: s.name, lat: s.lat, lon: s.lon, vec: latLonToVec(s.lat, s.lon) })) });
+    }, 60);
+    return () => clearTimeout(id);
+  }, [webgl]);
   const clockRef = useRef(WORLD_START + 5 * 3600);
   useEffect(() => {
     let raf;
@@ -37,7 +49,7 @@ export function StartScreen({ webgl, settings, continueWorld, worldCount, draft,
   return (
     <main className="home" data-testid="home">
       <div className="home-scene" aria-hidden={!webgl}>
-        {webgl ? (
+        {webgl && planet ? (
           <Globe planet={planet} clockRef={clockRef} quality={settings.quality} sensitivity={settings.sensitivity} reducedMotion={prefersReducedMotion(settings)} autoRotate interactive showLabels={false} />
         ) : <div className="home-still" />}
       </div>
@@ -61,7 +73,7 @@ export function StartScreen({ webgl, settings, continueWorld, worldCount, draft,
           )}
           <button className={`btn home-btn ${continueWorld ? '' : 'primary'}`} onClick={onExplore} disabled={!webgl} data-testid="home-explore">
             <span className="big">Explore</span>
-            <small>Fly down to {planet.regions.slice(0, 3).map((r) => r.names.city).join(', ')} and more</small>
+            <small>{planet ? `Land anywhere — ${planet.cities.slice(0, 2).join(', ')} or open country` : 'One continuous planet: land anywhere'}</small>
           </button>
           <button className="btn home-btn" onClick={onCreate} disabled={!webgl} data-testid="home-create">
             <span className="big">Create Map</span>
@@ -142,7 +154,7 @@ export function WorldsScreen({ worlds, webgl, message, onBack, onOpen, onEdit, o
         <div className="row">
           <label className="sr-only" htmlFor="new-kind">Kind of world</label>
           <select id="new-kind" value={kind} onChange={(e) => setKind(e.target.value)} data-testid="new-kind">
-            <option value="planet">Planet (several regions)</option>
+            <option value="planet">Planet (continuous — land anywhere)</option>
             <option value="coastal">Single region — coast</option>
             <option value="island">Single region — volcanic island</option>
             <option value="valley">Single region — river valley</option>
@@ -176,6 +188,23 @@ export function SettingsDialog({ settings, onChange, onClose }) {
             ))}
           </div>
         </fieldset>
+        <label className="field stack">
+          <span>Render distance <output data-testid="render-distance-value">{settings.renderDistance ? `${settings.renderDistance} chunks · ${(detailRadius(settings) / 1000).toFixed(1)} km` : `Auto · ${(detailRadius(settings) / 1000).toFixed(1)} km`}</output></span>
+          <input type="range" min={RENDER_DISTANCE.min - 1} max={RENDER_DISTANCE.max} step="1" value={settings.renderDistance || RENDER_DISTANCE.min - 1} onChange={(e) => onChange({ renderDistance: Number(e.target.value) < RENDER_DISTANCE.min ? 0 : Number(e.target.value) })} data-testid="render-distance" aria-describedby="render-distance-note" />
+          <small id="render-distance-note">How far buildings, streets, trees and the finest terrain are drawn around you on the planet. Far left is Auto, which follows the graphics quality; further right shows more and asks more of your device.</small>
+        </label>
+        <label className="field stack">
+          <span>Volume <output>{Math.round(settings.volume * 100)}%</output></span>
+          <input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(e) => onChange({ volume: Number(e.target.value) })} data-testid="volume" />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.sound} onChange={(e) => onChange({ sound: e.target.checked })} data-testid="setting-sound" />
+          <span><strong>Sound effects and ambience</strong><small>Wind, surf, rain, birdsong, town and traffic where you are, and interface sounds</small></span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.music} onChange={(e) => onChange({ music: e.target.checked })} data-testid="setting-music" />
+          <span><strong>Background music</strong><small>A quiet looping track while you explore</small></span>
+        </label>
         <label className="field stack">
           <span>Camera sensitivity <output>{settings.sensitivity.toFixed(1)}×</output></span>
           <input type="range" min="0.4" max="2" step="0.1" value={settings.sensitivity} onChange={(e) => onChange({ sensitivity: Number(e.target.value) })} data-testid="sensitivity" />

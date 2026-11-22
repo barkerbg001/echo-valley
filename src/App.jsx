@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, Component } from 'react';
 import Explore from './ui/Explore.jsx';
+import WorldExplore from './ui/WorldExplore.jsx';
+import { buildManifest } from './world/manifest.js';
+import { worldThumbnail } from './scene/world/paint.js';
 import Editor from './ui/Editor.jsx';
 import { StartScreen, WorldsScreen, SettingsDialog, CreateMapDialog } from './ui/Home.jsx';
 import { ConfirmDialog } from './ui/Panels.jsx';
@@ -9,9 +12,10 @@ import { encodeMap, decodeMap, encodeWorld, decodeWorld, fileKind, MapFileError,
 import { createPlanet } from './engine/planet.js';
 import { generateRegion } from './engine/region.js';
 import { planetThumbnail, regionThumbnail } from './scene/globe/planetTexture.js';
-import { defaultPlanetRecord, newWorldRecord, DEFAULT_WORLD_ID } from './app/session.js';
+import { defaultWorldRecord, newWorldRecord, WORLD_ID } from './app/session.js';
 import { loadSettings, saveSettings } from './persistence/settings.js';
 import * as lib from './persistence/library.js';
+import { audio } from './audio/audio.js';
 
 export const DEFAULT_SEED = 'maple-green-421';
 
@@ -103,6 +107,12 @@ export default function App() {
     })();
   }, [refresh]);
 
+  // sound follows the settings; music plays on every screen once the player has clicked or tapped something
+  useEffect(() => {
+    audio.configure(settings);
+    audio.music(true);
+  }, [settings.sound, settings.music, settings.volume]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const changeSettings = useCallback((patch) => setSettings((s) => {
     const next = { ...s, ...patch };
     saveSettings(next);
@@ -130,10 +140,9 @@ export default function App() {
   }, []);
 
   const explore = useCallback(async () => {
-    let rec = worlds.find((w) => w.id === DEFAULT_WORLD_ID);
+    let rec = worlds.find((w) => w.id === WORLD_ID);
     if (!rec) {
-      rec = defaultPlanetRecord();
-      rec.thumbnail = planetThumbnail(createPlanet(rec.seed));
+      rec = defaultWorldRecord();
       await lib.putWorld(rec).catch(() => {});
     }
     openWorld(rec, 'orbit');
@@ -179,7 +188,8 @@ export default function App() {
         const all = await lib.listWorlds();
         const rec = newWorldRecord(w.kind, { name: lib.uniqueName(all, w.name), seed: w.seed, style: w.style });
         Object.assign(rec, { placemarks: w.placemarks, tours: w.tours, favourites: w.favourites, imported: true });
-        rec.thumbnail = w.kind === 'planet' ? planetThumbnail(createPlanet(w.seed)) : regionThumbnail(generateRegion(w.seed, { style: w.style ?? 'coastal' }));
+        if (w.kind === 'world') Object.assign(rec, { gen: 2, overlay: w.overlay, thumbnail: worldThumbnail(buildManifest(w.seed)) });
+        else rec.thumbnail = w.kind === 'planet' ? planetThumbnail(createPlanet(w.seed)) : regionThumbnail(generateRegion(w.seed, { style: w.style ?? 'coastal' }));
         await lib.putWorld(rec);
         await refresh();
         setMessage({ kind: 'info', text: `Imported “${rec.name}” as a new world.` });
@@ -209,9 +219,11 @@ export default function App() {
       const all = await lib.listWorlds();
       let rec;
       if (kind === 'planet') {
-        const planet = createPlanet(seed);
-        rec = newWorldRecord('planet', { name: lib.uniqueName(all, planet.name), seed });
-        rec.thumbnail = planetThumbnail(planet);
+        // a continuous planet: one surface you can land on anywhere
+        const manifest = buildManifest(seed);
+        const first = manifest.settlements[0]?.name ?? 'New';
+        rec = newWorldRecord('world', { name: lib.uniqueName(all, `Planet ${first}`), seed });
+        Object.assign(rec, { gen: 2, overlay: { version: 1, roads: [] }, thumbnail: worldThumbnail(manifest) });
       } else {
         const world = generateRegion(seed, { style: kind });
         rec = newWorldRecord('region', { name: lib.uniqueName(all, `${world.names.city} region`), seed, style: kind });
@@ -234,6 +246,14 @@ export default function App() {
   // ---------------------------------------------------------------- screens
   if (!ready) return <div className="loading" role="status">Opening your worlds…</div>;
 
+  if (screen.name === 'explore' && screen.rec.kind === 'world') {
+    return (
+      <Boundary onReset={home}>
+        <WorldExplore key={screen.key} rec={screen.rec} start={screen.start} settings={settings} onExit={home} onOpenSettings={() => setDialog('settings')} />
+        {dialog === 'settings' && <SettingsDialog settings={settings} onChange={changeSettings} onClose={() => setDialog(null)} />}
+      </Boundary>
+    );
+  }
   if (screen.name === 'explore') {
     return (
       <Boundary onReset={home}>

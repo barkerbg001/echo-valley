@@ -242,6 +242,8 @@ button { font: inherit; color: inherit; }
   .mode-banner, .follow-badge, .dialog { bottom: 148px; }
   .app:has(.side-right .panel) .mode-banner, .app:has(.side-left .panel) .mode-banner { bottom: calc(52vh + 14px); }
   .app:has(.side-right .panel) .follow-badge { bottom: calc(52vh + 14px); }
+  /* a message arriving while you follow someone with their panel open sits in the gap above the badge, not on it */
+  .app:has(.side-right .panel):has(.follow-badge) .toast { top: 253px; padding: 6px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .facts { grid-template-columns: 84px 1fr; }
 }
 
@@ -495,3 +497,16 @@ code { font-size: 0.92em; background: rgba(0, 0, 0, 0.06); padding: 0 4px; borde
 }
 
 .btn.on:hover { background: var(--ink); color: #fff; }
+
+/* ---------- continuous planet ---------- */
+.world .globe-layer { z-index: 0; background: var(--space); }
+.world .surface-layer { z-index: 1; transition: opacity 0.35s ease-out; }
+.transition.descending { background: none; pointer-events: none; place-items: end center; padding-bottom: 86px; }
+.world .edit-panel .warn-text { margin: 0 0 8px; }
+@media (min-width: 761px) { .world .status-strip { top: 100px; max-width: min(560px, calc(100vw - 880px)); min-width: 300px; } }
+.world.editing .canvas-wrap { cursor: crosshair; }
+@media (prefers-reduced-motion: reduce) { .world .surface-layer { transition: none; } }
+
+/* chunks still streaming in */
+.loading-chip { display: inline-flex; align-items: center; gap: 6px; }
+.spinner.small { width: 10px; height: 10px; border-width: 2px; border-color: rgba(60, 50, 40, 0.25); border-top-color: var(--ink); }
