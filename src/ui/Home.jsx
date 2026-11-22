@@ -10,6 +10,7 @@ import { randomSeedString } from '../engine/rng.js';
 import { QUALITY, RENDER_DISTANCE, detailRadius, prefersReducedMotion } from '../persistence/settings.js';
 import { FILE_EXTENSION } from '../engine/mapfile.js';
 import { Icon, Logo } from './icons.jsx';
+import { Toggle } from './Shell.jsx';
 
 const KIND_LABEL = { world: 'Planet', planet: 'Classic planet (four separate regions)', region: 'Region', map: 'Created map' };
 const KIND_ICON = { world: 'planet', planet: 'orbit', region: 'terrain', map: 'map' };
@@ -170,56 +171,75 @@ export function WorldsScreen({ worlds, webgl, message, onBack, onOpen, onEdit, o
   );
 }
 
+/** A labelled slider with its value on the right and the filled part of the track in the accent colour. */
+function Slider({ label, value, display, min, max, step, onChange, testid, hint, hintId }) {
+  const pct = ((value - min) / (max - min)) * 100;
+  return (
+    <label className="setting-slider">
+      <span className="setting-slider-head"><span>{label}</span><output data-testid={testid ? `${testid}-value` : undefined}>{display}</output></span>
+      <input type="range" min={min} max={max} step={step} value={value} style={{ '--pct': `${pct}%` }} onChange={(e) => onChange(Number(e.target.value))} data-testid={testid} aria-describedby={hintId} />
+      {hint && <small id={hintId}>{hint}</small>}
+    </label>
+  );
+}
+
 export function SettingsDialog({ settings, onChange, onClose }) {
   const first = useRef(null);
-  useEffect(() => first.current?.focus(), []);
+  useEffect(() => {
+    first.current?.focus();
+    const key = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
   const systemReduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const km = (detailRadius(settings) / 1000).toFixed(1);
+  const rd = settings.renderDistance || RENDER_DISTANCE.min - 1;
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()} data-testid="settings-dialog">
-        <h2 id="settings-title">Settings</h2>
-        <fieldset>
-          <legend>Graphics quality</legend>
-          <div className="choice-row">
-            {Object.entries(QUALITY).map(([id, q], k) => (
-              <label key={id} className={`choice ${settings.quality === id ? 'on' : ''}`}>
-                <input ref={k === 0 ? first : null} type="radio" name="quality" value={id} checked={settings.quality === id} onChange={() => onChange({ quality: id })} data-testid={`quality-${id}`} />
-                <span><strong>{q.label}</strong><small>{q.note}</small></span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label className="field stack">
-          <span>Render distance <output data-testid="render-distance-value">{settings.renderDistance ? `${settings.renderDistance} chunks · ${(detailRadius(settings) / 1000).toFixed(1)} km` : `Auto · ${(detailRadius(settings) / 1000).toFixed(1)} km`}</output></span>
-          <input type="range" min={RENDER_DISTANCE.min - 1} max={RENDER_DISTANCE.max} step="1" value={settings.renderDistance || RENDER_DISTANCE.min - 1} onChange={(e) => onChange({ renderDistance: Number(e.target.value) < RENDER_DISTANCE.min ? 0 : Number(e.target.value) })} data-testid="render-distance" aria-describedby="render-distance-note" />
-          <small id="render-distance-note">How far buildings, streets, trees and the finest terrain are drawn around you on the planet. Far left is Auto, which follows the graphics quality; further right shows more and asks more of your device.</small>
-        </label>
-        <label className="field stack">
-          <span>Volume <output>{Math.round(settings.volume * 100)}%</output></span>
-          <input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(e) => onChange({ volume: Number(e.target.value) })} data-testid="volume" />
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.sound} onChange={(e) => onChange({ sound: e.target.checked })} data-testid="setting-sound" />
-          <span><strong>Sound effects and ambience</strong><small>Wind, surf, rain, birdsong, town and traffic where you are, and interface sounds</small></span>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.music} onChange={(e) => onChange({ music: e.target.checked })} data-testid="setting-music" />
-          <span><strong>Background music</strong><small>A quiet looping track while you explore</small></span>
-        </label>
-        <label className="field stack">
-          <span>Camera sensitivity <output>{settings.sensitivity.toFixed(1)}×</output></span>
-          <input type="range" min="0.4" max="2" step="0.1" value={settings.sensitivity} onChange={(e) => onChange({ sensitivity: Number(e.target.value) })} data-testid="sensitivity" />
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.labels} onChange={(e) => onChange({ labels: e.target.checked })} data-testid="setting-labels" />
-          <span><strong>Show place labels</strong><small>Names on the globe and in regions (can also be switched per view in Layers)</small></span>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.reducedMotion ?? systemReduced} onChange={(e) => onChange({ reducedMotion: e.target.checked })} data-testid="setting-reduced-motion" />
-          <span><strong>Reduce motion</strong><small>Camera flights become instant cuts and the menu planet stops spinning{settings.reducedMotion === null ? ` (following your system: ${systemReduced ? 'on' : 'off'})` : ''}</small></span>
-        </label>
-        <p className="muted">Settings are remembered in this browser.</p>
-        <div className="dialog-actions"><button className="btn primary" onClick={onClose} data-testid="settings-close">Done</button></div>
+        <header className="settings-head">
+          <h2 id="settings-title"><Icon name="settings" /> Settings</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close settings" title="Close (Esc)"><Icon name="close" /></button>
+        </header>
+        <div className="settings-body">
+          <section className="settings-group" aria-labelledby="set-graphics">
+            <h3 id="set-graphics"><Icon name="planet" /> Graphics</h3>
+            <div className="quality-seg" role="radiogroup" aria-label="Graphics quality">
+              {Object.entries(QUALITY).map(([id, q], k) => (
+                <label key={id} className={`quality-opt ${settings.quality === id ? 'on' : ''}`}>
+                  <input ref={k === 0 ? first : null} type="radio" name="quality" value={id} checked={settings.quality === id} onChange={() => onChange({ quality: id })} data-testid={`quality-${id}`} />
+                  <strong>{q.label}</strong>
+                </label>
+              ))}
+            </div>
+            <p className="setting-note" aria-live="polite">{QUALITY[settings.quality].note}</p>
+            <Slider
+              label="Render distance" value={rd} min={RENDER_DISTANCE.min - 1} max={RENDER_DISTANCE.max} step={1} testid="render-distance" hintId="render-distance-note"
+              display={settings.renderDistance ? `${settings.renderDistance} chunks · ${km} km` : `Auto · ${km} km`}
+              onChange={(v) => onChange({ renderDistance: v < RENDER_DISTANCE.min ? 0 : v })}
+              hint="How far buildings, streets and trees are drawn around you. Far left follows the graphics quality; further right shows more and asks more of your device."
+            />
+          </section>
+          <section className="settings-group" aria-labelledby="set-sound">
+            <h3 id="set-sound"><Icon name="sound" /> Sound</h3>
+            <Slider label="Volume" value={settings.volume} min={0} max={1} step={0.05} display={`${Math.round(settings.volume * 100)}%`} onChange={(v) => onChange({ volume: v })} testid="volume" />
+            <Toggle checked={settings.sound} onChange={(v) => onChange({ sound: v })} label="Sound effects and ambience" hint="Wind, surf, rain, birdsong, town and traffic, and interface sounds" testid="setting-sound" />
+            <Toggle checked={settings.music} onChange={(v) => onChange({ music: v })} label="Background music" hint="A quiet looping track while you explore" testid="setting-music" />
+          </section>
+          <section className="settings-group" aria-labelledby="set-controls">
+            <h3 id="set-controls"><Icon name="compass" /> Controls and display</h3>
+            <Slider label="Camera sensitivity" value={settings.sensitivity} min={0.4} max={2} step={0.1} display={`${settings.sensitivity.toFixed(1)}×`} onChange={(v) => onChange({ sensitivity: v })} testid="sensitivity" />
+            <Toggle checked={settings.labels} onChange={(v) => onChange({ labels: v })} label="Show place labels" hint="Names on the globe and the map; Layers can switch them per view" testid="setting-labels" />
+            <Toggle
+              checked={settings.reducedMotion ?? systemReduced} onChange={(v) => onChange({ reducedMotion: v })} label="Reduce motion" testid="setting-reduced-motion"
+              hint={`Camera flights become instant cuts and the menu planet stops spinning${settings.reducedMotion === null ? ` (following your system: ${systemReduced ? 'on' : 'off'})` : ''}`}
+            />
+          </section>
+        </div>
+        <footer className="settings-foot">
+          <span className="muted">Saved in this browser as you change them.</span>
+          <button className="btn primary" onClick={onClose} data-testid="settings-close">Done</button>
+        </footer>
       </div>
     </div>
   );

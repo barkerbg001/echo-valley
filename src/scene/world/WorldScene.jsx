@@ -27,6 +27,15 @@ tmpO.rotation.order = 'YXZ'; // turn, then tilt: an awning leans out from whiche
 const tmpC = new THREE.Color();
 const tmpV = new THREE.Vector3();
 const levelMats = Array.from({ length: LEVEL + 1 }, (_, l) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: (LEVEL - l) * 2, polygonOffsetUnits: (LEVEL - l) * 2 }));
+// Skirts (the walls hanging under each tile's edge that close hairline gaps between levels) sit
+// further back in depth than any terrain surface, so they can only show where there really is a
+// gap — never drawn over a neighbouring tile as a dark line.
+const skirtMats = levelMats.map((m) => {
+  const k = m.clone();
+  k.polygonOffsetFactor = LEVEL * 2 + 8;
+  k.polygonOffsetUnits = LEVEL * 2 + 8;
+  return k;
+});
 
 function tileGeometry(t) {
   const n = N;
@@ -51,6 +60,7 @@ function tileGeometry(t) {
   }
   // skirts hide the hairline gaps between tiles of different levels
   const drop = 12 + t.step * 1.5;
+  const surface = idx.length;
   const edges = [
     (k) => k, (k) => (n - 1) * n + k, (k) => k * n, (k) => k * n + n - 1,
   ];
@@ -61,9 +71,9 @@ function tileGeometry(t) {
       pos[dst * 3] = pos[src * 3];
       pos[dst * 3 + 1] = pos[src * 3 + 1] - drop;
       pos[dst * 3 + 2] = pos[src * 3 + 2];
-      col[dst * 3] = col[src * 3] * 0.8;
-      col[dst * 3 + 1] = col[src * 3 + 1] * 0.8;
-      col[dst * 3 + 2] = col[src * 3 + 2] * 0.8;
+      col[dst * 3] = col[src * 3];
+      col[dst * 3 + 1] = col[src * 3 + 1];
+      col[dst * 3 + 2] = col[src * 3 + 2];
       if (k < n - 1) {
         const s2 = at(k + 1);
         idx.push(src, dst, s2, s2, dst, dst + 1, src, s2, dst, s2, dst + 1, dst);
@@ -74,6 +84,8 @@ function tileGeometry(t) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(idx);
+  g.addGroup(0, surface, 0);
+  g.addGroup(surface, idx.length - surface, 1);
   g.computeVertexNormals();
   return g;
 }
@@ -472,7 +484,7 @@ function Streamer({ world, store, viewRef, originRef, quality, detailRadius, chu
       const t = s.queue.shift();
       if (!s.tiles.has(t.id)) {
         const tile = store.tile(t.level, t.i, t.j);
-        const mesh = new THREE.Mesh(tileGeometry(tile), levelMats[t.level]);
+        const mesh = new THREE.Mesh(tileGeometry(tile), [levelMats[t.level], skirtMats[t.level]]);
         mesh.receiveShadow = true;
         mesh.userData.tile = tile;
         root.current.add(mesh);
@@ -592,20 +604,26 @@ function Sky({ simRef, viewRef, originRef }) {
     return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
   }, []);
   const fall = useRef(0);
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const sim = simRef.current;
     const v = viewRef.current;
     const o = originRef.current;
     sea.current.position.set(dx(o.x, v.x), 0, v.z - o.z);
     const s = Math.max(6000, v.dist * 14);
     sea.current.scale.set(s, 1, s);
+    // the cloud deck sits a fixed height over the ground below the view. Seen from beneath it reads as
+    // weather; from above it would be a field of floating discs, so it fades out as the camera climbs
+    const base = Math.max(0, v.y ?? 0) + 820;
+    const above = camera.position.y - base;
+    cloudMat.opacity = 0.86 * Math.max(0, Math.min(1, (-above + 120) / 420));
+    clouds.current.visible = cloudMat.opacity > 0.02;
     const cells = sim.cellsNear(v.x, v.z);
     let n = 0;
     for (const c of cells) for (let p = 0; p < 7 && n < 140; p++) {
       const a = p * 2.4 + c.r;
       const rr = c.r * (p ? 0.25 + (p % 3) * 0.2 : 0);
       const sc = c.r * 0.5 * Math.max(0.15, c.strength);
-      tmpO.position.set(dx(o.x, c.x) + Math.cos(a) * rr, 900 + (p % 3) * 120, c.z - o.z + Math.sin(a) * rr);
+      tmpO.position.set(dx(o.x, c.x) + Math.cos(a) * rr, base + (p % 3) * 120, c.z - o.z + Math.sin(a) * rr);
       tmpO.rotation.set(0, 0, 0);
       tmpO.scale.set(sc, sc * 0.3, sc);
       tmpO.updateMatrix();

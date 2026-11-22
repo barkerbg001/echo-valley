@@ -108,8 +108,10 @@ export function Tabs({ tabs, value, onChange, label }) {
 export function Toggle({ checked, onChange, label, hint, testid }) {
   return (
     <label className="toggle">
-      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testid} />
-      <span className="toggle-track" aria-hidden="true"><span /></span>
+      <span className="toggle-track">
+        <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testid} />
+        <span className="knob" aria-hidden="true" />
+      </span>
       <span className="toggle-text"><strong>{label}</strong>{hint && <small>{hint}</small>}</span>
     </label>
   );

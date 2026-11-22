@@ -7,7 +7,7 @@ import {
   LuConstruction, LuCopy, LuDices, LuDownload, LuEarth, LuEraser, LuEye, LuFastForward, LuFlag, LuFlame, LuFolderOpen, LuFootprints, LuHammer, LuHouse, LuInfo, LuKeyboard, LuLandmark,
   LuLayers, LuLocateFixed, LuMap, LuMapPin, LuMinus, LuMountain, LuMountainSnow, LuMousePointer2, LuMove, LuOrbit, LuPalette, LuPause, LuPawPrint, LuPencil, LuPlay, LuPlus, LuRabbit,
   LuRedo2, LuRotateCcw, LuRotateCw, LuRoute, LuRuler, LuSailboat, LuSave, LuSchool, LuSearch, LuSettings, LuShip, LuSignpost, LuSkipForward, LuSlidersHorizontal, LuSparkles, LuSquare,
-  LuStar, LuStore, LuSun, LuTowerControl, LuTrainFront, LuTrash2, LuTreePine, LuTrees, LuTriangleAlert, LuUndo2, LuUpload, LuUser, LuUsers, LuWaves, LuWrench, LuX, LuZap,
+  LuStar, LuStore, LuSun, LuTowerControl, LuTrainFront, LuTrash2, LuTreePine, LuTrees, LuTriangleAlert, LuUndo2, LuUpload, LuUser, LuUsers, LuVolume2, LuWaves, LuWrench, LuX, LuZap,
 } from 'react-icons/lu';
 
 const ICONS = {
@@ -25,7 +25,7 @@ const ICONS = {
   // things in the world
   home: LuHouse, office: LuBuilding2, shop: LuStore, school: LuSchool, park: LuTrees, monument: LuLandmark, lighthouse: LuTowerControl, pier: LuAnchor, trail: LuSignpost,
   sidewalk: LuFootprints, tree: LuTreePine, habitat: LuPawPrint, volcano: LuFlame, peak: LuMountainSnow, person: LuUser, people: LuUsers, work: LuBriefcase, car: LuCar,
-  boat: LuSailboat, ship: LuShip, train: LuTrainFront, animal: LuRabbit, bird: LuBird, power: LuZap,
+  sound: LuVolume2, boat: LuSailboat, ship: LuShip, train: LuTrainFront, animal: LuRabbit, bird: LuBird, power: LuZap,
   // weather and plan states
   clear: LuSun, overcast: LuCloud, rain: LuCloudRain, storm: LuCloudLightning, 'state-later': LuCircle, 'state-now': LuCircleDot, 'state-done': LuCircleCheck, 'state-skipped': LuBan,
 };
