@@ -10,6 +10,7 @@ import { GEO } from '../scene/assets.js';
 import { regionThumbnail } from '../scene/globe/planetTexture.js';
 import Explore from './Explore.jsx';
 import { PanelShell, ConfirmDialog } from './Panels.jsx';
+import { Rail, Dock, Tabs, useShell, isPhone } from './Shell.jsx';
 import { Compass, ShortcutHelp } from './ExplorePanels.jsx';
 import {
   buildCustomWorld, cloneDoc, docHash, docHeight, addPath, addBuilding, moveBuilding, removeBuilding, removePath, joinCrossings, checkSegment, checkBuilding,
@@ -25,16 +26,24 @@ import { formatDistance } from '../engine/geo.js';
 import { newWorldRecord } from '../app/session.js';
 import { prefersReducedMotion } from '../persistence/settings.js';
 import * as lib from '../persistence/library.js';
+import { Icon } from './icons.jsx';
 
-const isPhone = () => window.innerWidth <= 760;
 const BRUSH_TOOLS = new Set(['raise', 'lower', 'smooth', 'level', 'paint', 'habitat', 'trees']);
-const TOOL_GROUPS = [
-  ['Edit', [['select', '🖱', 'Select'], ['erase', '🧽', 'Erase']]],
-  ['Terrain', [['raise', '⛰', 'Raise'], ['lower', '🕳', 'Lower'], ['smooth', '〰', 'Smooth'], ['level', '▭', 'Level'], ['paint', '🎨', 'Paint land'], ['sea', '🌊', 'Sea level']]],
-  ['Roads and paths', [['road', '🛣', 'Road'], ['sidewalk', '🚶', 'Sidewalk'], ['trail', '🥾', 'Trail']]],
-  ['Buildings', [['house', '🏠', 'Home'], ['office', '🏢', 'Workplace'], ['shop', '🏪', 'Shop'], ['school', '🏫', 'School'], ['park', '🌳', 'Park'], ['monument', '🗿', 'Monument'], ['lighthouse', '🗼', 'Lighthouse'], ['pier', '⚓', 'Pier']]],
-  ['Nature and scenario', [['trees', '🌲', 'Trees'], ['habitat', '🦌', 'Habitat'], ['volcano', '🌋', 'Volcano'], ['scenario', '🎬', 'Start & scenario']]],
+const EDITOR_TABS = [
+  { id: 'terrain', icon: 'terrain', label: 'Terrain' },
+  { id: 'roads', icon: 'roads', label: 'Roads and paths', short: 'Roads' },
+  { id: 'objects', icon: 'home', label: 'Objects' },
+  { id: 'environment', icon: 'tree', label: 'Environment', short: 'Nature' },
+  { id: 'validation', icon: 'checks', label: 'Validation', short: 'Checks' },
 ];
+// [section title, tools, tab]
+const TOOL_GROUPS = [
+  ['Shape the land', [['raise', 'terrain', 'Raise'], ['lower', 'lower', 'Lower'], ['smooth', 'smooth', 'Smooth'], ['level', 'level', 'Level'], ['paint', 'paint', 'Paint land'], ['sea', 'sea', 'Sea level']], 'terrain'],
+  ['Draw', [['road', 'roads', 'Road'], ['sidewalk', 'street', 'Sidewalk'], ['trail', 'trail', 'Trail']], 'roads'],
+  ['Buildings and landmarks', [['house', 'home', 'Home'], ['office', 'office', 'Workplace'], ['shop', 'shop', 'Shop'], ['school', 'school', 'School'], ['park', 'park', 'Park'], ['monument', 'monument', 'Monument'], ['lighthouse', 'lighthouse', 'Lighthouse'], ['pier', 'pier', 'Pier']], 'objects'],
+  ['Nature and scenario', [['trees', 'tree', 'Trees'], ['habitat', 'habitat', 'Habitat'], ['volcano', 'volcano', 'Volcano'], ['scenario', 'scenario', 'Start & scenario']], 'environment'],
+];
+const TAB_OF = Object.fromEntries(TOOL_GROUPS.flatMap(([, list, tabId]) => list.map(([id]) => [id, tabId])));
 const TOOL_HINT = {
   select: 'Tap a building, road or path to select it.',
   erase: 'Tap a building, road, path or clump of trees to remove it.',
@@ -182,8 +191,24 @@ export default function Editor({ initialDoc, worldId: initialWorldId, draftId, s
   const [playtest, setPlaytest] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [help, setHelp] = useState(false);
-  const [issuesOpen, setIssuesOpen] = useState(() => !isPhone());
-  const [toolsOpen, setToolsOpen] = useState(true);
+  const shell = useShell();
+  const [tab, setTab] = useState('terrain');
+  const [dockOpen, setDockOpen] = useState(true);
+  // on a phone the sheet starts collapsed to its title, so the map is what you see first
+  useEffect(() => {
+    if (isPhone()) shell.setSheet('peek');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // the panel follows the tool, however the tool was chosen; on a phone, picking a tool gets the sheet out of the way
+  useEffect(() => {
+    if (TAB_OF[tool]) setTab(TAB_OF[tool]);
+    if (isPhone() && tool !== 'select' && tool !== 'scenario' && tool !== 'sea') shell.setSheet('peek');
+  }, [tool]); // eslint-disable-line react-hooks/exhaustive-deps
+  // selecting something shows its details
+  useEffect(() => {
+    if (!selection) return;
+    setDockOpen(true);
+    shell.setSheet('open');
+  }, [selection?.type, selection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hoverRef = useRef(null);
   const strokeRef = useRef(null);
@@ -651,59 +676,163 @@ export default function Editor({ initialDoc, worldId: initialWorldId, draftId, s
   const update = (label, fn) => edit(label, fn);
   const pathLen = (p) => pathPoints(doc, p).reduce((s, q, k, a) => (k ? s + Math.hypot(q.x - a[k - 1].x, q.z - a[k - 1].z) : 0), 0);
 
+  const phone = isPhone();
+  const toolTab = TAB_OF[tool];
+  const pickTab = (id) => {
+    setTab(id);
+    setDockOpen(true);
+    shell.setSheet('open');
+  };
+  const checksBadge = errors ? String(errors) : warns ? String(warns) : 'OK';
+  const checksTone = errors ? 'bad' : warns ? 'warn' : 'ok';
+  const tabs = EDITOR_TABS.map((t) => (t.id === 'validation' ? { ...t, badge: checksBadge, badgeTone: checksTone } : t));
+  const tabTools = TOOL_GROUPS.filter(([, , tabId]) => tabId === tab);
+  const railItems = [
+    { id: 'tools', icon: 'tools', label: dockOpen ? 'Hide the tool panel' : 'Show the tool panel', short: 'Tools', current: dockOpen && tab !== 'validation', onClick: () => (dockOpen && tab !== 'validation' ? setDockOpen(false) : pickTab(tab === 'validation' ? (toolTab ?? 'terrain') : tab)), testid: 'rail-tools' },
+    { id: 'checks', icon: 'checks', label: `Validation: ${errors ? `${errors} problem${errors === 1 ? '' : 's'}` : warns ? `${warns} warning${warns === 1 ? '' : 's'}` : 'no problems'}`, short: 'Checks', current: dockOpen && tab === 'validation', onClick: () => (dockOpen && tab === 'validation' ? setDockOpen(false) : pickTab('validation')), badge: checksBadge, badgeTone: checksTone, testid: 'rail-checks' },
+    'spacer',
+    'sep',
+    { id: 'settings', icon: 'settings', label: 'Settings', onClick: onOpenSettings, testid: 'rail-settings' },
+    !phone && { id: 'help', icon: 'keyboard', label: 'Controls and shortcuts', short: 'Help', onClick: () => setHelp(true), testid: 'rail-help' },
+  ];
+
   return (
-    <div className={`editor app tool-${tool}`} data-testid="editor" data-tool={tool} data-version={version}>
-      <div className="canvas-wrap" data-testid="canvas-wrap">
-        <Scene
-          simRef={simRef} playRef={playRef} statsRef={statsRef} world={world} worldVersion={version} residents={[]} selection={null} follow={null}
-          mode={null} inert={tool !== 'select' && tool !== 'erase'} closures={[]} showLabels={settings.labels && tool === 'select'} regionStatus={null}
-          onSelectResident={() => {}} onSelectPlace={selectPlace} onSelectVehicle={() => {}} onSelectAnimal={() => {}} onToggleEdge={() => {}} onPickVacant={() => {}}
-          cameraApi={cameraApi} focus={null} focusRef={focusRef} quality={settings.quality} sensitivity={settings.sensitivity} reducedMotion={prefersReducedMotion(settings)}
-          bearingRef={bearingRef} ground={ground} terrainHandlers={terrainHandlers} terrainLiveRef={liveRef} brushLock={brush} live={false}
-          seaOffset={seaPreview !== null ? seaPreview - doc.seaLevel : 0} layers={tool === 'sea' ? { terrain: true } : undefined}
-        >
-          {(brush || tool === 'erase' || tool === 'volcano') && <BrushCursor hoverRef={hoverRef} radius={tool === 'volcano' ? Math.max(110, opts.radius * 3) : opts.radius} color={tool === 'lower' || tool === 'erase' ? '#f87171' : '#ffffff'} />}
-          {BUILDING_KINDS[tool] && <Ghost hoverRef={hoverRef} kind={tool} rot={opts.rot} auto={opts.autoFace} docRef={docRef} />}
-          {PATH_KINDS[tool] && <PathDraft points={draft} hoverRef={hoverRef} kind={tool} docRef={docRef} ground={ground} />}
-          <EditorMarks doc={doc} world={world} ground={ground} showNodes={!!PATH_KINDS[tool]} selection={selection} issues={issues} onIssue={focusIssue} />
-        </Scene>
-      </div>
-
-      <header className="editor-top">
-        <div className="editor-bar">
-          <button className="btn" data-testid="editor-exit" onClick={() => (dirty
+    <div className={`editor app shell tool-${tool} ${shell.collapsed ? 'rail-collapsed' : ''} ${dockOpen ? 'has-dock' : ''} ${phone && dockOpen && shell.sheet === 'open' ? 'has-sheet' : ''}`} data-testid="editor" data-tool={tool} data-tab={tab} data-version={version}>
+      <Rail
+        label="Editor" items={railItems} collapsed={shell.collapsed} onToggle={() => shell.setCollapsed(!shell.collapsed)}
+        brand={(
+          <button className="rail-brand" data-testid="editor-exit" data-tip="Exit the editor" aria-label="Exit the editor" onClick={() => (dirty
             ? setConfirm({ title: 'Leave the editor?', body: `“${doc.name}” has changes that aren’t saved to My Worlds. They are kept as a draft you can resume from the start screen.`, confirmLabel: 'Leave without saving', onConfirm: onExit })
-            : onExit())}>← Exit</button>
-          <span className="editor-title" title={doc.name}>{doc.name}</span>
-          <button className="btn icon" onClick={undo} disabled={!history.canUndo} aria-label={history.nextUndo ? `Undo ${history.nextUndo}` : 'Undo'} title={history.nextUndo ? `Undo: ${history.nextUndo}` : 'Nothing to undo'} data-testid="undo">↶</button>
-          <button className="btn icon" onClick={redo} disabled={!history.canRedo} aria-label={history.nextRedo ? `Redo ${history.nextRedo}` : 'Redo'} title={history.nextRedo ? `Redo: ${history.nextRedo}` : 'Nothing to redo'} data-testid="redo">↷</button>
-          <span className={`save-status ${dirty ? 'dirty' : 'saved'}`} role="status" data-testid="save-status">
-            {dirty ? (saved.draftAt && saved.draftHash === hash ? `Unsaved · draft kept ${new Date(saved.draftAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Unsaved changes · keeping a draft…') : saved.at ? `Saved ${new Date(saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Saved'}
-          </span>
-        </div>
-        <span className="spacer" />
-        <div className="editor-bar">
-          <button className="btn" onClick={save} disabled={!dirty} data-testid="editor-save">💾 Save</button>
-          <button className="btn" onClick={exportMap} data-testid="editor-export">⬇ Export</button>
-          <button className="btn primary" onClick={startPlaytest} data-testid="playtest">▶ Playtest</button>
-          <button className="btn icon" onClick={onOpenSettings} aria-label="Settings">⚙</button>
-        </div>
-      </header>
-
-      <aside className="toolbox" aria-label="Editing tools">
-        <PanelShell title="Tools" subtitle={TOOL_HINT[tool] ? null : `Placing: ${BUILDING_KINDS[tool]?.label}`} onClose={() => setToolsOpen(!toolsOpen)} labelledBy="tools-title" className="tools-panel">
-          {toolsOpen && TOOL_GROUPS.map(([title, list]) => (
-            <div className="tool-group" key={title}>
-              <h3>{title}</h3>
-              <div className="tool-grid">
-                {list.map(([id, icon, label]) => (
-                  <button key={id} className={`btn ${tool === id ? 'on' : ''}`} onClick={() => setTool(id)} aria-pressed={tool === id} data-testid={`tool-${id}`}>
-                    <span aria-hidden="true">{icon}</span> {label}
-                  </button>
-                ))}
-              </div>
+            : onExit())}>
+            <span className="logo" aria-hidden="true"><Icon name="back" /></span>
+            <span className="brand-text"><strong>Exit</strong><small>Create Map</small></span>
+          </button>
+        )}
+      />
+      {dockOpen && (
+        <Dock sheet={shell.sheet} onSheet={shell.setSheet} label="Editing tools">
+          <PanelShell title="Build" subtitle={doc.name} onClose={() => setDockOpen(false)} labelledBy="tools-title" className="tools-panel">
+            <div className="seg" role="group" aria-label="Pointer">
+              <button className={`seg-btn ${tool === 'select' ? 'on' : ''}`} onClick={() => setTool('select')} aria-pressed={tool === 'select'} data-testid="tool-select"><span aria-hidden="true"><Icon name="select" /></span> Select</button>
+              <button className={`seg-btn ${tool === 'erase' ? 'on' : ''}`} onClick={() => setTool('erase')} aria-pressed={tool === 'erase'} data-testid="tool-erase"><span aria-hidden="true"><Icon name="erase" /></span> Erase</button>
             </div>
-          ))}
+            {(selB || selP) && (
+              <section className="card selected-card" aria-labelledby="inspector-title">
+                <header className="selected-head">
+                  <div><h3 id="inspector-title">{selB ? labelOf(selB) : selP.name}</h3><p className="sub">{selB ? BUILDING_KINDS[selB.kind].label : `${PATH_KINDS[selP.kind].label} · ${formatDistance(pathLen(selP))}`}</p></div>
+                  <button className="icon-btn" onClick={() => setSelection(null)} aria-label="Clear selection" data-testid="inspector-close"><Icon name="close" /></button>
+                </header>
+            {selB && (
+              <div className="inspector-form" data-testid="inspector">
+                {selB.kind !== 'house' && (
+                  <label>Name<input value={selB.name} maxLength={60} data-testid="inspect-name" onChange={(e) => update('Rename', () => {
+                    selB.name = e.target.value.slice(0, 60);
+                  })} /></label>
+                )}
+                {selB.kind === 'shop' && (
+                  <label>Kind of shop
+                    <select value={selB.shopType} data-testid="inspect-shop" onChange={(e) => update('Change shop', () => {
+                      selB.shopType = e.target.value;
+                    })}>{Object.entries(SHOP_TYPES).map(([id, m]) => <option key={id} value={id}>{m.label} — {m.staff || 1} staff</option>)}</select>
+                  </label>
+                )}
+                {selB.kind === 'office' && (
+                  <>
+                    <label>Jobs here: {selB.jobs}
+                      <input type="range" min="0" max="20" value={selB.jobs} data-testid="inspect-jobs" onChange={(e) => update('Change jobs', () => {
+                        selB.jobs = Number(e.target.value);
+                      })} />
+                    </label>
+                    <label>Storeys: {selB.storeys}
+                      <input type="range" min="1" max="12" value={selB.storeys} onChange={(e) => update('Change storeys', () => {
+                        selB.storeys = Number(e.target.value);
+                      })} />
+                    </label>
+                  </>
+                )}
+                {selB.kind === 'house' && (
+                  <label>People living here
+                    <select value={selB.residents ?? 0} data-testid="inspect-residents" onChange={(e) => update('Change household', () => {
+                      if (Number(e.target.value)) selB.residents = Number(e.target.value);
+                      else delete selB.residents;
+                    })}>
+                      <option value={0}>Automatic (from the seed)</option>
+                      {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
+                )}
+                <p className="muted" data-testid="inspect-access">
+                  {world.info.buildings[selB.id]?.attached
+                    ? `Entrance on ${world.plots.find((p) => p.id === selB.id)?.street} (${PATH_KINDS[world.info.buildings[selB.id].pathKind].label.toLowerCase()}, ${Math.round(world.info.buildings[selB.id].dist)} m from the door)${world.info.buildings[selB.id].pathKind === 'road' ? ' — cars can park here.' : ' — on foot only.'}`
+                    : 'No access: nothing within 45 m of the entrance.'}
+                </p>
+                <div className="btn-row">
+                  <button className="btn small" data-testid="inspect-rotate" onClick={() => update('Rotate', (touch) => {
+                    for (const c of cellsNear(buildingRect({ ...selB, rot: (selB.rot + 1) % 4 }))) touch('heights', c);
+                    moveBuilding(doc, selB.id, selB.x, selB.z, selB.rot + 1);
+                  })}><Icon name="rotate-right" /> Rotate</button>
+                  <button className={`btn small ${moving ? 'on' : ''}`} data-testid="inspect-move" onClick={() => {
+                    setMoving(!moving);
+                    say(moving ? null : 'Tap the ground where it should move to.');
+                  }}><Icon name="move" /> Move</button>
+                  <button className="btn small danger-outline" data-testid="inspect-delete" onClick={() => {
+                    update('Remove building', () => removeBuilding(doc, selB.id));
+                    setSelection(null);
+                  }}>Delete</button>
+                </div>
+              </div>
+            )}
+            {selP && (
+              <div className="inspector-form" data-testid="inspector">
+                <label>Name<input value={selP.name} maxLength={60} data-testid="inspect-name" onChange={(e) => update('Rename', () => {
+                  selP.name = e.target.value.slice(0, 60);
+                })} /></label>
+                <label>Type
+                  <select value={selP.kind} data-testid="inspect-path-kind" onChange={(e) => update('Change path type', () => {
+                    selP.kind = e.target.value;
+                  })}>{Object.entries(PATH_KINDS).map(([id, k]) => <option key={id} value={id}>{k.label}</option>)}</select>
+                </label>
+                <p className="muted">{PATH_KINDS[selP.kind].hint} {world.info.bridges.filter((b) => b.pathId === selP.id).length ? `Bridges: ${world.info.bridges.filter((b) => b.pathId === selP.id).map((b) => formatDistance(b.len)).join(', ')}.` : ''}</p>
+                <div className="btn-row">
+                  <button className="btn small danger-outline" data-testid="inspect-delete" onClick={() => {
+                    update('Remove path', () => removePath(doc, selP.id));
+                    setSelection(null);
+                  }}>Delete</button>
+                </div>
+              </div>
+            )}
+              </section>
+            )}
+            <Tabs tabs={tabs} value={tab} onChange={setTab} label="Editor sections" />
+            <div className="tab-body" role="tabpanel" id={`tabpanel-${tab}`} aria-labelledby={`tab-${tab}`}>
+              {tabTools.map(([title, list]) => (
+                <div className="tool-group" key={title}>
+                  <h3 className="section-title">{title}</h3>
+                  <div className="tool-grid">
+                    {list.map(([id, icon, label]) => (
+                      <button key={id} className={`btn ${tool === id ? 'on' : ''}`} onClick={() => setTool(id)} aria-pressed={tool === id} data-testid={`tool-${id}`}>
+                        <Icon name={icon} /> {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <div className="checks" hidden={tab !== 'validation'}>
+                  <p className="empty">{doc.buildings.filter((b) => b.kind === 'house').length} homes · {doc.paths.length} roads and paths</p>
+              {!issues.length && <p className="issue-ok" data-testid="issues-ok"><Icon name="ok" /> Everything is connected and on dry land.</p>}
+              <ul className="issues" data-testid="issues">
+                {issues.map((i) => (
+                  <li key={i.id} className={`issue ${i.level}`} data-testid="issue" data-issue-id={i.id}>
+                    {i.text}
+                    <div className="btn-row">
+                      {i.level !== 'info' && <button className="btn small" onClick={() => focusIssue(i)}>Show</button>}
+                      {i.fix && <button className="btn small primary" onClick={() => applyFix(i)} data-testid="issue-fix">{i.fix.label}</button>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              </div>
+              {tab !== 'validation' && (toolTab === tab || tool === 'select' || tool === 'erase') && (
           <div className="tool-opts" data-testid="tool-options">
             {(brush || tool === 'erase' || tool === 'volcano') && (
               <label>Brush size: {tool === 'volcano' ? Math.max(110, opts.radius * 3) : opts.radius} m
@@ -739,7 +868,7 @@ export default function Editor({ initialDoc, worldId: initialWorldId, draftId, s
             {BUILDING_KINDS[tool] && (
               <>
                 <label className="check"><input type="checkbox" checked={opts.autoFace} onChange={(e) => setOpts({ ...opts, autoFace: e.target.checked })} data-testid="auto-face" /><span><strong>Face the nearest road</strong></span></label>
-                <button className="btn small" onClick={() => setOpts({ ...opts, rot: (opts.rot + 1) % 4, autoFace: false })} data-testid="rotate-ghost">⟳ Rotate — faces {['south', 'west', 'north', 'east'][opts.rot]}</button>
+                <button className="btn small" onClick={() => setOpts({ ...opts, rot: (opts.rot + 1) % 4, autoFace: false })} data-testid="rotate-ghost"><Icon name="rotate-right" /> Rotate — faces {['south', 'west', 'north', 'east'][opts.rot]}</button>
               </>
             )}
             {PATH_KINDS[tool] && (
@@ -833,126 +962,60 @@ export default function Editor({ initialDoc, worldId: initialWorldId, draftId, s
             <span className="hint">{TOOL_HINT[tool] ?? `Tap the ground to place it. ${labelOf({ kind: tool })} faces the yellow edge.`}</span>
             {(BUILDING_KINDS[tool] || PATH_KINDS[tool] || brush) && <span className="desktop-note">Hover preview needs a mouse; on touch, tap{brush ? ' and drag with one finger (two fingers move the camera)' : ' to place'}.</span>}
           </div>
-        </PanelShell>
-      </aside>
-
-      <aside className="editor-right">
-        {(selB || selP) && (
-          <PanelShell title={selB ? labelOf(selB) : selP.name} subtitle={selB ? BUILDING_KINDS[selB.kind].label : `${PATH_KINDS[selP.kind].label} · ${formatDistance(pathLen(selP))}`} onClose={() => setSelection(null)} labelledBy="inspector-title" className="inspector">
-            {selB && (
-              <div className="inspector-form" data-testid="inspector">
-                {selB.kind !== 'house' && (
-                  <label>Name<input value={selB.name} maxLength={60} data-testid="inspect-name" onChange={(e) => update('Rename', () => {
-                    selB.name = e.target.value.slice(0, 60);
-                  })} /></label>
-                )}
-                {selB.kind === 'shop' && (
-                  <label>Kind of shop
-                    <select value={selB.shopType} data-testid="inspect-shop" onChange={(e) => update('Change shop', () => {
-                      selB.shopType = e.target.value;
-                    })}>{Object.entries(SHOP_TYPES).map(([id, m]) => <option key={id} value={id}>{m.label} — {m.staff || 1} staff</option>)}</select>
-                  </label>
-                )}
-                {selB.kind === 'office' && (
-                  <>
-                    <label>Jobs here: {selB.jobs}
-                      <input type="range" min="0" max="20" value={selB.jobs} data-testid="inspect-jobs" onChange={(e) => update('Change jobs', () => {
-                        selB.jobs = Number(e.target.value);
-                      })} />
-                    </label>
-                    <label>Storeys: {selB.storeys}
-                      <input type="range" min="1" max="12" value={selB.storeys} onChange={(e) => update('Change storeys', () => {
-                        selB.storeys = Number(e.target.value);
-                      })} />
-                    </label>
-                  </>
-                )}
-                {selB.kind === 'house' && (
-                  <label>People living here
-                    <select value={selB.residents ?? 0} data-testid="inspect-residents" onChange={(e) => update('Change household', () => {
-                      if (Number(e.target.value)) selB.residents = Number(e.target.value);
-                      else delete selB.residents;
-                    })}>
-                      <option value={0}>Automatic (from the seed)</option>
-                      {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-                    </select>
-                  </label>
-                )}
-                <p className="muted" data-testid="inspect-access">
-                  {world.info.buildings[selB.id]?.attached
-                    ? `Entrance on ${world.plots.find((p) => p.id === selB.id)?.street} (${PATH_KINDS[world.info.buildings[selB.id].pathKind].label.toLowerCase()}, ${Math.round(world.info.buildings[selB.id].dist)} m from the door)${world.info.buildings[selB.id].pathKind === 'road' ? ' — cars can park here.' : ' — on foot only.'}`
-                    : 'No access: nothing within 45 m of the entrance.'}
-                </p>
-                <div className="btn-row">
-                  <button className="btn small" data-testid="inspect-rotate" onClick={() => update('Rotate', (touch) => {
-                    for (const c of cellsNear(buildingRect({ ...selB, rot: (selB.rot + 1) % 4 }))) touch('heights', c);
-                    moveBuilding(doc, selB.id, selB.x, selB.z, selB.rot + 1);
-                  })}>⟳ Rotate</button>
-                  <button className={`btn small ${moving ? 'on' : ''}`} data-testid="inspect-move" onClick={() => {
-                    setMoving(!moving);
-                    say(moving ? null : 'Tap the ground where it should move to.');
-                  }}>✥ Move</button>
-                  <button className="btn small danger-outline" data-testid="inspect-delete" onClick={() => {
-                    update('Remove building', () => removeBuilding(doc, selB.id));
-                    setSelection(null);
-                  }}>Delete</button>
-                </div>
-              </div>
-            )}
-            {selP && (
-              <div className="inspector-form" data-testid="inspector">
-                <label>Name<input value={selP.name} maxLength={60} data-testid="inspect-name" onChange={(e) => update('Rename', () => {
-                  selP.name = e.target.value.slice(0, 60);
-                })} /></label>
-                <label>Type
-                  <select value={selP.kind} data-testid="inspect-path-kind" onChange={(e) => update('Change path type', () => {
-                    selP.kind = e.target.value;
-                  })}>{Object.entries(PATH_KINDS).map(([id, k]) => <option key={id} value={id}>{k.label}</option>)}</select>
-                </label>
-                <p className="muted">{PATH_KINDS[selP.kind].hint} {world.info.bridges.filter((b) => b.pathId === selP.id).length ? `Bridges: ${world.info.bridges.filter((b) => b.pathId === selP.id).map((b) => formatDistance(b.len)).join(', ')}.` : ''}</p>
-                <div className="btn-row">
-                  <button className="btn small danger-outline" data-testid="inspect-delete" onClick={() => {
-                    update('Remove path', () => removePath(doc, selP.id));
-                    setSelection(null);
-                  }}>Delete</button>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </PanelShell>
-        )}
-        <PanelShell
-          title={issues.length ? `Checks: ${errors ? `${errors} problem${errors === 1 ? '' : 's'}` : ''}${errors && warns ? ', ' : ''}${warns ? `${warns} warning${warns === 1 ? '' : 's'}` : ''}${!errors && !warns ? 'notes' : ''}` : 'Checks'}
-          subtitle={`${doc.buildings.filter((b) => b.kind === 'house').length} homes · ${doc.paths.length} roads and paths`} onClose={() => setIssuesOpen(!issuesOpen)} labelledBy="issues-title" className="issues-panel"
-        >
-          {issuesOpen && (
-            <>
-              {!issues.length && <p className="issue-ok" data-testid="issues-ok">✓ Everything is connected and on dry land.</p>}
-              <ul className="issues" data-testid="issues">
-                {issues.map((i) => (
-                  <li key={i.id} className={`issue ${i.level}`} data-testid="issue" data-issue-id={i.id}>
-                    {i.text}
-                    <div className="btn-row">
-                      {i.level !== 'info' && <button className="btn small" onClick={() => focusIssue(i)}>Show</button>}
-                      {i.fix && <button className="btn small primary" onClick={() => applyFix(i)} data-testid="issue-fix">{i.fix.label}</button>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </PanelShell>
-      </aside>
-
-      {status && (
-        <div className={`editor-status ${status.bad ? 'bad' : ''}`} role="status" data-testid="editor-status">
-          {status.text}
-          {PATH_KINDS[tool] && draft.length >= 2 && <button className="btn small" onClick={() => finishPath()}>Finish</button>}
-        </div>
+        </Dock>
       )}
+
+      <div className="stage">
+      <div className="canvas-wrap" data-testid="canvas-wrap">
+        <Scene
+          simRef={simRef} playRef={playRef} statsRef={statsRef} world={world} worldVersion={version} residents={[]} selection={null} follow={null}
+          mode={null} inert={tool !== 'select' && tool !== 'erase'} closures={[]} showLabels={settings.labels && tool === 'select'} regionStatus={null}
+          onSelectResident={() => {}} onSelectPlace={selectPlace} onSelectVehicle={() => {}} onSelectAnimal={() => {}} onToggleEdge={() => {}} onPickVacant={() => {}}
+          cameraApi={cameraApi} focus={null} focusRef={focusRef} quality={settings.quality} sensitivity={settings.sensitivity} reducedMotion={prefersReducedMotion(settings)}
+          bearingRef={bearingRef} ground={ground} terrainHandlers={terrainHandlers} terrainLiveRef={liveRef} brushLock={brush} live={false}
+          seaOffset={seaPreview !== null ? seaPreview - doc.seaLevel : 0} layers={tool === 'sea' ? { terrain: true } : undefined}
+        >
+          {(brush || tool === 'erase' || tool === 'volcano') && <BrushCursor hoverRef={hoverRef} radius={tool === 'volcano' ? Math.max(110, opts.radius * 3) : opts.radius} color={tool === 'lower' || tool === 'erase' ? '#f87171' : '#ffffff'} />}
+          {BUILDING_KINDS[tool] && <Ghost hoverRef={hoverRef} kind={tool} rot={opts.rot} auto={opts.autoFace} docRef={docRef} />}
+          {PATH_KINDS[tool] && <PathDraft points={draft} hoverRef={hoverRef} kind={tool} docRef={docRef} ground={ground} />}
+          <EditorMarks doc={doc} world={world} ground={ground} showNodes={!!PATH_KINDS[tool]} selection={selection} issues={issues} onIssue={focusIssue} />
+        </Scene>
+      </div>
+
+
+        <header className="stage-top editor-header">
+          <div className="quick editor-bar" role="group" aria-label="History">
+            <span className="editor-title" title={doc.name}>{doc.name}</span>
+          <button className="btn icon" onClick={undo} disabled={!history.canUndo} aria-label={history.nextUndo ? `Undo ${history.nextUndo}` : 'Undo'} title={history.nextUndo ? `Undo: ${history.nextUndo}` : 'Nothing to undo'} data-testid="undo"><Icon name="undo" /></button>
+          <button className="btn icon" onClick={redo} disabled={!history.canRedo} aria-label={history.nextRedo ? `Redo ${history.nextRedo}` : 'Redo'} title={history.nextRedo ? `Redo: ${history.nextRedo}` : 'Nothing to redo'} data-testid="redo"><Icon name="redo" /></button>
+          <span className={`save-status ${dirty ? 'dirty' : 'saved'}`} role="status" data-testid="save-status">
+            {dirty ? (saved.draftAt && saved.draftHash === hash ? `Unsaved · draft kept ${new Date(saved.draftAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Unsaved changes · keeping a draft…') : saved.at ? `Saved ${new Date(saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Saved'}
+          </span>
+          </div>
+          <span className="spacer" />
+          <div className="quick editor-bar" role="group" aria-label="Save and test">
+            <button className="btn" onClick={save} disabled={!dirty} data-testid="editor-save" title="Save to My Worlds"><span className="ico" aria-hidden="true"><Icon name="save" /></span><span className="txt">Save</span><span className="sr-only">Save map</span></button>
+            <button className="btn" onClick={exportMap} data-testid="editor-export" title="Export a map file"><span className="ico" aria-hidden="true"><Icon name="export" /></span><span className="txt">Export</span><span className="sr-only">Export map file</span></button>
+            <button className="btn primary" onClick={startPlaytest} data-testid="playtest"><span className="ico" aria-hidden="true"><Icon name="play" /></span> Playtest</button>
+          </div>
+        </header>
+
+        <div className="stage-notices">
+          {status && (
+            <div className={`editor-status ${status.bad ? 'bad' : ''}`} role="status" data-testid="editor-status">
+              {status.text}
+              {PATH_KINDS[tool] && draft.length >= 2 && <button className="btn small" onClick={() => finishPath()} data-testid="status-finish">Finish</button>}
+            </div>
+          )}
+        </div>
       <Compass
         bearingRef={bearingRef} onNorth={() => cameraApi.current?.north()} onZoom={(f) => cameraApi.current?.zoom(f)} onTilt={(d) => cameraApi.current?.tilt(d)}
         onRotate={(d) => cameraApi.current?.rotate(d)} onHelp={() => setHelp(true)}
       />
+      </div>
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
     </div>

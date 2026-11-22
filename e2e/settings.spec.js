@@ -22,8 +22,7 @@ test('render distance: the setting changes how far full detail is drawn, live an
   await page.screenshot({ path: info.outputPath('render-distance-auto.png') });
 
   // change it without leaving the world
-  await page.getByTestId('brand').click();
-  await page.getByRole('button', { name: /Settings/ }).click();
+  await page.getByTestId('tool-settings').click();
   await page.getByTestId('render-distance').fill('6');
   await expect(page.getByTestId('render-distance-value')).toContainText('6 chunks · 2.3 km');
   await page.getByTestId('settings-close').click();
@@ -43,8 +42,7 @@ test('render distance: the setting changes how far full detail is drawn, live an
   await settled();
   expect(await page.evaluate(() => window.__world.stats.chunks)).toBeGreaterThanOrEqual(121);
   // and back to Auto
-  await page.getByTestId('brand').click();
-  await page.getByRole('button', { name: /Settings/ }).click();
+  await page.getByTestId('tool-settings').click();
   await page.getByTestId('render-distance').fill('2');
   await expect(page.getByTestId('render-distance-value')).toContainText('Auto');
   await page.getByTestId('settings-close').click();
@@ -106,8 +104,7 @@ test('sound and chunk loading: clips load after the first click, ambience follow
   await page.waitForFunction(() => window.__world.stats.ready, null, { timeout: 180000 });
   await expect(page.getByTestId('chunk-loading')).toHaveCount(0, { timeout: 20000 });
   // switching sound off silences effects but keeps the setting honest
-  await page.getByTestId('brand').click();
-  await page.getByRole('button', { name: /Settings/ }).click();
+  await page.getByTestId('tool-settings').click();
   await page.getByTestId('setting-sound').uncheck();
   await page.getByTestId('setting-music').uncheck();
   await page.getByTestId('settings-close').click();

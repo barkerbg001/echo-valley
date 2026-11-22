@@ -26,6 +26,20 @@ async function look(page, x, z, zoom) {
   }, [x, z], { timeout: 30000 });
   await page.waitForTimeout(400);
 }
+const TAB = { raise: 'terrain', lower: 'terrain', smooth: 'terrain', level: 'terrain', paint: 'terrain', sea: 'terrain', road: 'roads', sidewalk: 'roads', trail: 'roads', house: 'objects', office: 'objects', shop: 'objects', school: 'objects', park: 'objects', monument: 'objects', lighthouse: 'objects', pier: 'objects', trees: 'environment', habitat: 'environment', volcano: 'environment', scenario: 'environment' };
+/** Open a section of the editor panel (expanding the phone sheet if it is collapsed). */
+async function openTab(page, tab, tap = false) {
+  const hit = (loc) => (tap ? loc.tap() : loc.click());
+  if (!(await page.getByTestId('dock').count())) await hit(page.getByTestId('rail-tools'));
+  if ((await page.getByTestId('dock').getAttribute('data-sheet')) === 'peek' && tap) await hit(page.getByTestId('sheet-handle'));
+  await hit(page.getByTestId(`tab-${tab}`));
+}
+/** Choose an editing tool the way a player does: its section first, then the tool. */
+async function pickTool(page, id, tap = false) {
+  if (TAB[id]) await openTab(page, TAB[id], tap);
+  await (tap ? page.getByTestId(`tool-${id}`).tap() : page.getByTestId(`tool-${id}`).click());
+  if (tap) await page.waitForTimeout(450); // the sheet folds away and the map takes the space back
+}
 const at = (page, x, z) => page.evaluate(([x, z]) => window.__editor.project(x, z), [x, z]);
 const editorState = (page) => page.evaluate(() => {
   const E = window.__editor;
@@ -62,6 +76,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
   let st = await editorState(page);
   expect(st.buildings).toBeGreaterThan(15); // the coastal template starts with a small town
   expect(st.issues.filter((i) => i.level === 'error')).toEqual([]);
+  await openTab(page, 'validation');
   await expect(page.getByTestId('issues-ok')).toBeVisible();
   await page.screenshot({ path: info.outputPath('01-editor.png') });
   const strip = await findStrip(page);
@@ -70,7 +85,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
 
   // --- terrain: one drag is one undoable stroke
   await look(page, x + 170, z - 150, 420);
-  await page.getByTestId('tool-raise').click();
+  await pickTool(page, 'raise');
   const h0 = await page.evaluate(([x, z]) => window.__editor.height(x, z), [x + 170, z - 150]);
   const p0 = await at(page, x + 120, z - 150);
   const p1 = await at(page, x + 220, z - 150);
@@ -83,7 +98,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
   expect(h1).toBeGreaterThan(h0 + 1.5);
   st = await editorState(page);
   expect(st.undo).toEqual(['Raise terrain']);
-  await page.getByTestId('tool-smooth').click();
+  await pickTool(page, 'smooth');
   await page.mouse.move(p0.x, p0.y);
   await page.mouse.down();
   await page.mouse.move(p1.x, p1.y, { steps: 10 });
@@ -91,7 +106,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
   await page.waitForFunction(() => window.__editor.history.undoStack.length === 2);
   await page.screenshot({ path: info.outputPath('02-terrain.png') });
   // sea level: the preview reports what would flood before anything changes
-  await page.getByTestId('tool-sea').click();
+  await pickTool(page, 'sea');
   const hashBeforeSea = (await editorState(page)).hash;
   await page.getByTestId('sea-level').fill('6');
   await expect(page.getByTestId('sea-preview')).toContainText(/floods .* ha of land/);
@@ -102,7 +117,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
 
   // --- draw two roads with real clicks: a west street and, across a gap, an east street
   await look(page, x + 170, z + 10, 520);
-  await page.getByTestId('tool-road').click();
+  await pickTool(page, 'road');
   const drawRoad = async (ax, az, bx, bz) => {
     const n = (await editorState(page)).paths;
     const a = await at(page, ax, az);
@@ -137,13 +152,13 @@ test('creator journey: create → edit terrain → road → home and workplace �
 
   // --- place a home on the west street and a workplace on the east street
   await look(page, x + 170, z + 10, 520);
-  await page.getByTestId('tool-house').click();
+  await pickTool(page, 'house');
   const hp = await at(page, x + 20, z + 26);
   await page.mouse.click(hp.x, hp.y);
   await page.waitForFunction((n) => window.__editor.doc.buildings.length === n + 1, st.buildings);
   await expect(page.getByTestId('inspect-access')).toContainText('cars can park here');
   await page.getByTestId('inspect-residents').selectOption('3'); // a property the simulation uses
-  await page.getByTestId('tool-office').click();
+  await pickTool(page, 'office');
   const op = await at(page, x + 320, z + 26);
   await page.mouse.click(op.x, op.y);
   await page.waitForFunction((n) => window.__editor.doc.buildings.length === n + 2, st.buildings);
@@ -161,10 +176,12 @@ test('creator journey: create → edit terrain → road → home and workplace �
   // --- the editor sees that neither street joins anything: home and workplace are cut off
   const cut = page.locator('[data-testid=issue][data-issue-id^="island:"]');
   await expect(cut).toHaveCount(2);
+  await openTab(page, 'validation');
   await expect(cut.first()).toContainText('Disconnected');
+  await expect(page.getByTestId('rail-checks')).toContainText('2'); // the sidebar shows the count wherever you are
   await page.screenshot({ path: info.outputPath('04-disconnected.png') });
   // fix 1, by hand: draw a road across the gap, snapping to the ends of both streets
-  await page.getByTestId('tool-road').click();
+  await pickTool(page, 'road');
   const ga = await at(page, x + 140, z);
   const gb = await at(page, x + 200, z);
   const beforeLink = (await editorState(page)).paths;
@@ -179,6 +196,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
   await expect(cut).toContainText('Farside Works');
   await expect(cut).toContainText('cut off from the rest of the map');
   // fix 2, with the suggested fix: connect the new street to the town's roads
+  await openTab(page, 'validation');
   await cut.getByTestId('issue-fix').click();
   await expect(cut).toHaveCount(0);
   await expect(page.locator('.issue.error')).toHaveCount(0);
@@ -261,7 +279,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
   const t1 = await at(page, x + 220, z + 130);
   for (const [tool, label] of [['paint', 'Paint land'], ['habitat', 'Paint habitat'], ['trees', 'Plant trees']]) {
     const n = (await editorState(page)).undo.length;
-    await page.getByTestId(`tool-${tool}`).click();
+    await pickTool(page, tool);
     await page.mouse.move(t0.x, t0.y);
     await page.mouse.down();
     await page.mouse.move(t1.x, t1.y, { steps: 8 });
@@ -269,7 +287,7 @@ test('creator journey: create → edit terrain → road → home and workplace �
     await page.waitForFunction((n) => window.__editor.history.undoStack.length === n + 1, n);
     expect((await editorState(page)).undo.at(-1)).toBe(label);
   }
-  await page.getByTestId('tool-scenario').click();
+  await pickTool(page, 'scenario');
   await page.getByTestId('start-weather').selectOption('storm');
   await page.getByTestId('start-day').selectOption('5');
   expect(await page.evaluate(() => window.__editor.doc.settings)).toMatchObject({ weather: 'storm', startDay: 5 });
@@ -337,13 +355,13 @@ test('editor drafts survive a reload, and a volcano scenario can be added to a m
   await page.getByTestId('create-go').click();
   await expect(page.getByTestId('editor')).toBeVisible({ timeout: 120000 });
   await page.waitForFunction(() => !!window.__editor?.camera());
-  await page.getByTestId('tool-volcano').click();
+  await pickTool(page, 'volcano');
   await page.evaluate(() => window.__editor.focus(250, 250, 700));
   await page.waitForTimeout(2500);
   const vp = await page.evaluate(() => window.__editor.project(250, 250));
   await page.mouse.click(vp.x, vp.y);
   await page.waitForFunction(() => !!window.__editor.doc.volcano);
-  await page.getByTestId('tool-scenario').click();
+  await pickTool(page, 'scenario');
   await page.getByTestId('scenario').selectOption('eruption');
   await expect(page.getByTestId('save-status')).toContainText('draft kept', { timeout: 20000 });
   const hash = await page.evaluate(() => window.__editor.hash);
@@ -375,11 +393,11 @@ test('phone: the editor works by touch — select, move the camera, place, draw 
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   const canvasBox = await page.evaluate(() => {
     // the part of the canvas not covered by editor panels
-    const top = document.querySelector('.editor-right').getBoundingClientRect().bottom;
-    const bottom = document.querySelector('.toolbox .panel').getBoundingClientRect().top;
+    const top = document.querySelector('.stage-top').getBoundingClientRect().bottom;
+    const bottom = document.querySelector('.dock').getBoundingClientRect().top; // the sheet starts collapsed to its title
     return { top, bottom, width: window.innerWidth };
   });
-  expect(canvasBox.bottom - canvasBox.top).toBeGreaterThan(140); // there is room to work
+  expect(canvasBox.bottom - canvasBox.top).toBeGreaterThan(420); // there is room to work
   const mid = { x: canvasBox.width / 2, y: (canvasBox.top + canvasBox.bottom) / 2 };
   const b = await page.evaluate(() => window.__editor.doc.buildings.find((x) => x.kind === 'shop'));
   const aimAt = async (x, z, zoom = 150) => {
@@ -401,7 +419,7 @@ test('phone: the editor works by touch — select, move the camera, place, draw 
   await expect(page.getByTestId('inspector')).toBeVisible();
   await expect(page.getByTestId('inspect-name')).toHaveValue(b.name);
   await page.screenshot({ path: info.outputPath('p-select.png') });
-  await page.locator('.inspector').getByRole('button', { name: 'Close panel' }).tap();
+  await page.getByTestId('inspector-close').tap();
   // core edit 1: draw a road by tapping, finish with the button
   const spot = await page.evaluate(() => {
     const E = window.__editor;
@@ -420,7 +438,7 @@ test('phone: the editor works by touch — select, move the camera, place, draw 
   });
   await aimAt(spot.x + 40, spot.z + 8, 360);
   const before = await page.evaluate(() => ({ paths: window.__editor.doc.paths.length, buildings: window.__editor.doc.buildings.length }));
-  await page.getByTestId('tool-road').tap();
+  await pickTool(page, 'road', true);
   const a0 = await page.evaluate(([x, z]) => window.__editor.project(x, z), [spot.x, spot.z]);
   const a1 = await page.evaluate(([x, z]) => window.__editor.project(x, z), [spot.x + 80, spot.z]);
   expect(a0.y).toBeGreaterThan(canvasBox.top);
@@ -428,18 +446,18 @@ test('phone: the editor works by touch — select, move the camera, place, draw 
   await page.touchscreen.tap(a0.x, a0.y);
   await page.touchscreen.tap(a1.x, a1.y);
   await expect(page.getByTestId('editor-status')).toContainText('2 points');
-  await page.getByTestId('path-finish').tap();
+  await page.getByTestId('status-finish').tap(); // the sheet is collapsed; the notice carries the Finish button
   await page.waitForFunction((n) => window.__editor.doc.paths.length === n + 1, before.paths);
   // core edit 2: place a home by tapping; it turns to face the new road
-  await page.getByTestId('tool-house').tap();
+  await pickTool(page, 'house', true);
   const hp = await page.evaluate(([x, z]) => window.__editor.project(x, z), [spot.x + 40, spot.z + 26]);
   await page.touchscreen.tap(hp.x, hp.y);
   await page.waitForFunction((n) => window.__editor.doc.buildings.length === n + 1, before.buildings);
   expect(await page.evaluate(() => window.__editor.world.info.buildings[window.__editor.doc.buildings.at(-1).id].attached)).toBe(true);
   // core edit 3: sculpt with a one-finger drag (the camera stays put while a brush is active)
-  await page.locator('.inspector').getByRole('button', { name: 'Close panel' }).tap();
+  await page.getByTestId('inspector-close').tap();
   await aimAt(spot.x + 40, spot.z - 60, 360);
-  await page.getByTestId('tool-raise').tap();
+  await pickTool(page, 'raise', true);
   const viewA = await page.evaluate(() => window.__editor.camera().getView());
   const hA = await page.evaluate(([x, z]) => window.__editor.height(x, z), [spot.x + 40, spot.z - 60]);
   const c0 = await page.evaluate(([x, z]) => window.__editor.project(x, z), [spot.x + 20, spot.z - 60]);

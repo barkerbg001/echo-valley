@@ -5,6 +5,7 @@ import { Globe } from '../scene/globe/Globe.jsx';
 import { WorldScene } from '../scene/world/WorldScene.jsx';
 import { paintWorld, chartCanvas, worldThumbnail } from '../scene/world/paint.js';
 import { PanelShell, ConfirmDialog } from './Panels.jsx';
+import { Rail, Dock, Toggle, useShell, isPhone } from './Shell.jsx';
 import { SearchPanel, ToursPanel, Compass, ShortcutHelp, PromptDialog } from './ExplorePanels.jsx';
 import { SPEEDS, DEFAULT_SPEED, weekday, formatClock, DAY_NAMES } from '../engine/index.js';
 import { latLonToVec } from '../engine/geo.js';
@@ -19,12 +20,11 @@ import { addRoad, removeRoad, checkRoadSegment, snapTarget, emptyOverlay, chunks
 import { W, R, dx, wrapX, toLatLon, fromLatLon, formatCoord, chunkId } from '../world/chart.js';
 import { detailRadius, prefersReducedMotion } from '../persistence/settings.js';
 import * as lib from '../persistence/library.js';
+import { Icon, Logo } from './icons.jsx';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const isPhone = () => window.innerWidth <= 760;
 const km = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
 const KIND = { city: 'City', town: 'Town', village: 'Village', lighthouse: 'Lighthouse', hut: 'Mountain hut', station: 'Research station' };
-const WX = { clear: '☀', overcast: '☁', rain: '🌧', storm: '⛈' };
 
 async function waitFor(fn, ms = 8000) {
   const t0 = performance.now();
@@ -36,7 +36,7 @@ async function waitFor(fn, ms = 8000) {
   return null;
 }
 
-function MiniChart({ manifest, world, view, onJump, marks }) {
+function MiniChart({ manifest, world, view, onJump, marks, rail }) {
   const ref = useRef(null);
   const base = useMemo(() => chartCanvas(manifest), [manifest]);
   const size = isPhone() ? 120 : 180;
@@ -62,6 +62,26 @@ function MiniChart({ manifest, world, view, onJump, marks }) {
       rd.pts.forEach((p, n) => (n ? ctx.lineTo(...to(p.x, p.z)) : ctx.moveTo(...to(p.x, p.z))));
       ctx.stroke();
     }
+    if (rail && rail.line.pts.some((p) => Math.abs(dx(view.x, p.x)) < span && Math.abs(p.z - view.z) < span)) {
+      // the railway: a dark line with white ticks, and a square for each station
+      for (const [color, width, dash] of [['#1d2330', 2.6, []], ['#ffffff', 1.2, [3, 3]]]) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        rail.line.pts.forEach((p, n) => (n ? ctx.lineTo(...to(p.x, p.z)) : ctx.moveTo(...to(p.x, p.z))));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1.2;
+      for (const st of rail.stations) {
+        const [x, y] = to(st.x, st.z);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x - 3.5, y - 3.5, 7, 7);
+        ctx.strokeStyle = '#1d2330';
+        ctx.strokeRect(x - 3.5, y - 3.5, 7, 7);
+      }
+    }
     for (const s of manifest.settlements) {
       const [x, y] = to(s.x, s.z);
       if (x < -4 || y < -4 || x > size + 4 || y > size + 4) continue;
@@ -79,7 +99,7 @@ function MiniChart({ manifest, world, view, onJump, marks }) {
     ctx.strokeStyle = '#ffd23f';
     ctx.lineWidth = 2;
     ctx.strokeRect(size / 2 - 5, size / 2 - 5, 10, 10);
-  }, [base, world, view?.x, view?.z, span, size, marks, world.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [base, world, view?.x, view?.z, span, size, marks, world.version, rail]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="minimap">
       <canvas ref={ref} style={{ width: size, height: size }} role="img" aria-label="Chart of the surroundings. Click to travel there." data-testid="mini-chart" onClick={(e) => {
@@ -122,7 +142,10 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
   const [selection, setSelection] = useState(null); // {type: resident|vehicle|herd|place, id}
   const [follow, setFollow] = useState(null);
   const [street, setStreet] = useState(false);
-  const [labels, setLabels] = useState(true);
+  const [layers, setLayers] = useState({ labels: true, marks: true, rail: true, mini: true, readout: true, stats: true });
+  const shell = useShell();
+  const prevPanel = useRef(null);
+  const selectionRef = useRef(null);
   const [pick, setPick] = useState(null);
   const [snap, setSnap] = useState(null);
   const [toast, setToast] = useState(null);
@@ -197,6 +220,18 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
     return () => cancelAnimationFrame(raf);
   }, [mode === 'loading']); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // selecting something opens its details in the dock; closing them returns to the panel that was open
+  useEffect(() => {
+    if (selection) {
+      setPanel((p) => {
+        if (p !== 'inspect') prevPanel.current = p;
+        return 'inspect';
+      });
+      shell.setSheet('open');
+    } else setPanel((p) => (p === 'inspect' ? prevPanel.current ?? null : p));
+  }, [selection?.type, selection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  selectionRef.current = selection ? { ...selection, follow: follow?.id ?? null } : null;
   const world = worldRef.current;
   const sim = simRef.current;
 
@@ -274,7 +309,7 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
     const w = worldRef.current;
     const s = w.sample(x, z);
     const near = w.nearestSettlement(x, z);
-    return { x: wrapX(x), z, ...toLatLon(x, z), elevation: s.elevation, biome: BIOME_NAMES[s.biome], near: near ? { name: near.s.name, kind: near.s.kind, d: near.d, id: near.s.id } : null, road: s.road?.name ?? null, river: s.river?.name ?? null };
+    return { x: wrapX(x), z, ...toLatLon(x, z), elevation: s.elevation, biome: BIOME_NAMES[s.biome], near: near ? { name: near.s.name, kind: near.s.kind, d: near.d, id: near.s.id, radius: near.s.radius } : null, road: s.road?.name ?? null, river: s.river?.name ?? null };
   }, []);
 
   // ---------------------------------------------------------------- HUD snapshot
@@ -293,6 +328,14 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
         const a = kind === 'van' ? s.van(w.roadById[id]) : s.boat(s.plan(id));
         info = a ? { ...a, kind: 'vehicle' } : null;
       } else if (selection?.type === 'herd') info = nearRef.current.herds.find((h) => h.id === selection.id) ?? null;
+      else if (selection?.type === 'train') {
+        const tr = s.train();
+        const seen = (nearRef.current.trains ?? []).find((q) => q.id === selection.id);
+        info = tr ? { ...tr, kind: 'train', aboard: seen ? seen.passengers.length : null, passengers: seen ? seen.passengers.slice(0, 8).map((p) => ({ id: p.id, name: p.name })) : [], local: formatClock(s.localTime(tr.x)) } : null;
+      } else if (selection?.type === 'station') {
+        const st = s.station(selection.id, s.t, 5);
+        info = st ? { ...st, kind: 'station', coord: formatCoord(st.x, st.z) } : null;
+      }
       else if (selection?.type === 'place') {
         const site = w.byId[selection.id];
         const plan = s.plan(site.id);
@@ -314,7 +357,7 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
         audio.setMix(ambientMix({
           mode: 'surface', dist: v.street ? 60 : v.dist, biome: BIOME_NAMES[smp.biome], elevation: smp.elevation, water: Math.min(1, wet / 4),
           town: near && !near.s.remote ? Math.max(0, Math.min(1, 1.3 - near.d / near.s.radius)) : 0, weather: wx,
-          driving: !!(f && f.moving && f.mode === 'drive') || follow?.type === 'vehicle', night: hour < 5.5 || hour > 20.5,
+          driving: !!(f && f.moving && (f.mode === 'drive' || f.mode === 'train')) || follow?.type === 'vehicle' || follow?.type === 'train', night: hour < 5.5 || hour > 20.5,
         }));
         if (wx === 'storm' && Math.random() < 0.03) audio.play('thunder', { volume: 0.5 + Math.random() * 0.4, gap: 9, rate: 0.85 + Math.random() * 0.3 });
       } else audio.setMix(ambientMix({ mode: 'orbit' }));
@@ -362,12 +405,13 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
           const [kind, id] = follow.id.split(':');
           return kind === 'van' ? s.van(worldRef.current.roadById[id]) : s.boat(s.plan(id));
         }
+        if (follow.type === 'train') return s.train();
         return nearRef.current.herds.find((h) => h.id === follow.id) ?? null;
       },
     };
   }, [follow, sim]);
 
-  const selectedTag = selection && snap?.info && snap.infoKey === `${selection.type}:${selection.id}` && selection.type !== 'place' ? { id: selection.id, name: snap.info.name, x: snap.info.x ?? 0, z: snap.info.z ?? 0 } : null;
+  const selectedTag = selection && snap?.info && snap.infoKey === `${selection.type}:${selection.id}` && selection.type !== 'place' && selection.type !== 'station' ? { id: selection.id, name: snap.info.name, x: snap.info.x ?? 0, z: snap.info.z ?? 0 } : null;
   if (selectedTag && follow && followTarget) {
     const p = followTarget.get();
     if (p) Object.assign(selectedTag, { x: p.x, z: p.z, y: p.y });
@@ -383,6 +427,7 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
     const where = (s) => `${s.climate}${s.coastal ? ' coast' : s.river ? ' river valley' : ' interior'}`;
     return [
       ...m.settlements.map((s) => ({ key: s.id, name: s.name, type: s.kind === 'city' || s.kind === 'town' ? 'city' : s.remote ? 'landmark' : 'neighbourhood', typeLabel: KIND[s.kind], regionName: where(s), x: s.x, z: s.z, zoom: s.kind === 'city' ? 1300 : s.remote ? 320 : 800, site: s.id })),
+      ...(world.rail?.stations ?? []).map((st) => ({ key: `station:${st.id}`, name: st.name, type: 'station', typeLabel: 'Railway station', regionName: world.rail.name, x: st.x, z: st.z, zoom: 420, station: st.id })),
       ...m.volcanoes.map((v) => ({ key: v.id, name: v.name, type: 'landmark', typeLabel: 'Volcano', regionName: formatCoord(v.x, v.z), x: v.x, z: v.z, zoom: 3200 })),
       ...m.rivers.map((r) => ({ key: r.id, name: r.name, type: 'landmark', typeLabel: 'River', regionName: formatCoord(r.pts[0].x, r.pts[0].z), x: r.pts[Math.floor(r.pts.length / 2)].x, z: r.pts[Math.floor(r.pts.length / 2)].z, zoom: 1800 })),
       ...dataRef.current.placemarks.map((p) => ({ key: `m:${p.id}`, name: p.name, type: 'marker', typeLabel: 'Your placemark', regionName: formatCoord(p.x, p.z), x: p.x, z: p.z, zoom: 500, markerId: p.id })),
@@ -398,7 +443,8 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
     if (isPhone()) setPanel(null);
     setFollow(null);
     setStreet(false);
-    if (entry.site) setSelection({ type: 'place', id: entry.site });
+    if (entry.station) setSelection({ type: 'station', id: entry.station });
+    else if (entry.site) setSelection({ type: 'place', id: entry.site });
     if (modeRef.current === 'orbit') {
       const g = toLatLon(entry.x, entry.z);
       const token = ++journey.current;
@@ -502,8 +548,10 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
   const groundTap = useCallback((p) => {
     if (!edit?.drawing || edit.playtest) {
       // no tool: tapping inside a settlement opens it
+      const st = simRef.current.stationNear?.(p.x, p.z, 110);
       const near = worldRef.current.nearestSettlement(p.x, p.z);
-      if (near && near.d < near.s.radius + 40) setSelection({ type: 'place', id: near.s.id });
+      if (st) setSelection({ type: 'station', id: st.id });
+      else if (near && near.d < near.s.radius + 40) setSelection({ type: 'place', id: near.s.id });
       else setSelection(null);
       return;
     }
@@ -606,12 +654,13 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
         else if (edit?.draft.length) setEdit({ ...edit, draft: [], note: 'Road cancelled', bad: false });
         else if (street) setStreet(false);
         else if (follow) setFollow(null);
-        else setSelection(null);
+        else if (selection) setSelection(null);
+        else setPanel(null); // last of all, Escape puts the panel away
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [edit, editStep, finishRoad, follow, street, tour, help, prompt, confirm, setPlay, setSpeed, stopTour, toOrbit]);
+  }, [edit, editStep, finishRoad, follow, street, tour, help, prompt, confirm, setPlay, setSpeed, stopTour, toOrbit, selection, panel]);
 
   // test / debugging hook
   useEffect(() => {
@@ -648,6 +697,9 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
       land: (x, z, dist) => land(x, z, { dist }),
       chunkId, toLatLon, fromLatLon, save, checkRoad: (a, b) => checkRoadSegment(worldRef.current, a, b), snap: (x, z) => snapTarget(worldRef.current, x, z),
       state: (id) => simRef.current.stateOf(simRef.current.resident(id)),
+      get selection() {
+        return selectionRef.current;
+      },
     };
     return () => {
       delete window.__world;
@@ -669,14 +721,25 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
   const t = snap?.local ?? sim.localTime(viewRef.current.x);
   const info = selection && snap?.infoKey === `${selection.type}:${selection.id}` ? snap.info : null;
   // the badge keeps the name even after their panel is closed
-  const followName = !follow ? '' : follow.type === 'resident' ? sim.resident(follow.id)?.name ?? '…' : selection?.id === follow.id && info?.name ? info.name : follow.type === 'herd' ? 'a herd' : 'a vehicle';
+  const followName = !follow ? '' : follow.type === 'resident' ? sim.resident(follow.id)?.name ?? '…' : selection?.id === follow.id && info?.name ? info.name : follow.type === 'herd' ? 'a herd' : follow.type === 'train' ? sim.train()?.name ?? 'the train' : 'a vehicle';
   const here = snap?.here;
   const surface = mode === 'surface';
   const marks = dataRef.current.placemarks;
   const pickInfo = pick && !surface ? describe(pick.x, pick.z) : null;
-  const toolButton = (key, icon, label, on, onClick, testid) => (
-    <button key={key} className={`btn tool ${on ? 'on' : ''}`} onClick={onClick} aria-pressed={on} data-testid={testid}><span aria-hidden="true">{icon}</span> {label}</button>
-  );
+  // the next resident to set out for this station: jump to the moment they leave, and go with them
+  const followPassenger = (stationId) => {
+    const st = world.rail.stationById[stationId];
+    const next = sim.plan(st.settlement).residents.filter((r) => r.rail).map((r) => ({ r, tr: sim.nextTrip(r, sim.t, (q) => q.mode === 'rail' && (q.rail.from?.id ?? q.rail.from) === stationId) })).filter((q) => q.tr && q.tr.depWorld > sim.t - 5).sort((a, b) => a.tr.depWorld - b.tr.depWorld)[0];
+    if (!next) {
+      setToast('Nobody is about to travel from here');
+      return;
+    }
+    setStreet(false);
+    setSelection({ type: 'resident', id: next.r.id });
+    setFollow({ type: 'resident', id: next.r.id });
+    if (next.tr.depWorld > sim.t + 60) sim.t = next.tr.depWorld - 20;
+    setToast(`Following ${next.r.name}: taking the ${next.tr.rail.time} train`);
+  };
   const followCommuter = (siteId) => {
     const plan = sim.plan(siteId);
     const next = plan.residents.filter((r) => r.role === 'commuter').map((r) => ({ r, tr: sim.nextTrip(r, sim.t, (q) => q.mode === 'drive' && q.toSettlement !== siteId) })).filter((q) => q.tr).sort((a, b) => a.tr.depWorld - b.tr.depWorld)[0];
@@ -691,63 +754,13 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
     setToast(`Following ${next.r.name}: ${next.tr.purpose.toLowerCase()}`);
   };
 
-  return (
-    <div className={`app world view-${mode} ${street ? 'street' : ''} ${edit ? 'editing' : ''} ${edit?.playtest ? 'playtest' : ''}`} data-view={mode} data-ready={surface ? String(surfaceReady) : 'true'} data-testid="world-explore">
-      <div className="canvas-wrap globe-layer" style={{ visibility: surface && surfaceReady ? 'hidden' : 'visible' }}>
-        <Globe
-          planet={planet} clockRef={clockRef} quality={settings.quality} sensitivity={settings.sensitivity} reducedMotion={reduced} apiRef={globeApi} initial={globeInitial}
-          showLabels={labels && settings.labels && !surface} placemarks={marks} interactive={!surface} minAlt={1.09} descendAlt={1.13} pin={pick}
-          onSelectRegion={(id) => {
-            const s = world.byId[id];
-            setPick({ ...toLatLon(s.x, s.z), x: s.x, z: s.z });
-            globeApi.current?.flyTo({ lat: s.lat, lon: s.lon, alt: Math.min(1.6, globeApi.current.getView().alt) }, { duration: 1.2 });
-          }}
-          onPick={(g) => setPick({ ...g, ...fromLatLon(g.lat, g.lon) })}
-          onDescend={(g) => {
-            if (modeRef.current !== 'orbit') return;
-            const p = fromLatLon(g.lat, g.lon);
-            land(p.x, p.z, { dist: Math.min(20000, (0.13 * R) / Math.cos((g.lat * Math.PI) / 180)), from: 0 });
-          }}
-          onSelectPlacemark={(m) => goTo({ key: `m:${m.id}`, name: m.name, type: 'marker', x: m.x, z: m.z, zoom: 500, transient: true })}
-        />
-      </div>
-      {surface && initial && (
-        <div className="canvas-wrap surface-layer" style={{ opacity: surfaceReady ? 1 : 0 }} data-testid="canvas-wrap">
-          <WorldScene
-            key={surfaceKey} world={world} simRef={simRef} store={storeRef.current} viewRef={viewRef} originRef={originRef} apiRef={apiRef} statsRef={statsRef} nearRef={nearRef}
-            quality={settings.quality} detailRadius={detailRadius(settings)} chunkFade={!reduced} sensitivity={settings.sensitivity} reducedMotion={reduced} initial={initial} follow={followTarget} street={street} showLabels={labels && settings.labels}
-            selected={selectedTag} marks={marks} draft={edit?.draft ?? null} bearingRef={bearingRef}
-            onUserInput={() => follow && null} onZoomOutLimit={toOrbit}
-            onStreetExit={(msg) => {
-              setStreet(false);
-              if (msg) setToast(msg);
-            }}
-            tapRef={tapRef}
-          />
-        </div>
-      )}
-
-      <header className="hud-top">
-        <button className="brand" onClick={() => setPanel(panel === 'world' ? null : 'world')} aria-expanded={panel === 'world'} aria-label={`World menu: ${rec.name}`} data-testid="brand">
-          <span className="logo" aria-hidden="true">✺</span>
-          <span className="brand-text"><strong>{rec.name}</strong><small data-testid="seed-label">seed: {rec.seed}</small></span>
-        </button>
-        <div className="clock-card" role="group" aria-label="Time controls">
-          <div className="clock">
-            <span className="day" data-testid="clock-day">{DAY_NAMES[weekday(t)]}</span>
-            <span className="time" data-testid="clock-time">{formatClock(t)}</span>
-            <span className="phase">{surface ? 'Local time here · one clock everywhere' : 'Time at the centre of view'}</span>
-          </div>
-          <div className="speed">
-            <button className={`btn icon ${paused ? 'on' : ''}`} onClick={() => setPlay(!paused)} aria-label={paused ? 'Play' : 'Pause'} aria-pressed={paused} data-testid="play-pause">{paused ? '▶' : '❚❚'}</button>
-            {SPEEDS.map((s, i) => <button key={s.id} className={`btn speed-btn ${!paused && speedIdx === i ? 'on' : ''}`} onClick={() => setSpeed(i)} aria-pressed={!paused && speedIdx === i} aria-label={`Speed ${s.label}`}>{s.label}</button>)}
-          </div>
-        </div>
-        <nav className="tools" aria-label="Tools">
-          {toolButton('search', '🔍', 'Search', panel === 'search', () => setPanel(panel === 'search' ? null : 'search'), 'tool-search')}
-          {toolButton('tours', '🎬', 'Tours', panel === 'tours', () => setPanel(panel === 'tours' ? null : 'tours'), 'tool-tours')}
-          {toolButton('labels', '🏷', 'Labels', labels, () => setLabels(!labels), 'tool-labels')}
-          {surface && toolButton('mark', '📍', 'Placemark', false, () => setPrompt({
+  const phone = isPhone();
+  const sheetCovers = phone && !!panel && shell.sheet === 'open';
+  const openPanel = (id) => {
+    shell.setSheet('open');
+    setPanel(panel === id ? null : id);
+  };
+  const addPlacemark = () => setPrompt({
             title: 'Save a placemark here', label: `Name (${formatCoord(viewRef.current.x, viewRef.current.z)})`, initial: here?.near && here.near.d < 600 ? here.near.name : `Placemark ${marks.length + 1}`, testid: 'placemark-name',
             onConfirm: (name) => {
               const v = viewRef.current;
@@ -758,84 +771,33 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
               setToast(`Placemark “${name}” saved`);
               save();
             },
-          }), 'tool-placemark')}
-          {surface && toolButton('street', '🚶', 'Street', street, () => {
-            setFollow(null);
-            setStreet(!street);
-          }, 'tool-street')}
-          {surface && toolButton('edit', '🛣', 'Edit roads', !!edit, () => (edit ? setPanel('edit') : startEdit()), 'tool-edit')}
-          {surface && toolButton('orbit', '🪐', 'Orbit', false, toOrbit, 'tool-orbit')}
-        </nav>
-      </header>
+          });
+  const selectedName = selection ? info?.name ?? 'Selected' : null;
+  const railItems = [
+    { id: 'search', icon: 'search', label: 'Search and places', short: 'Search', current: panel === 'search', onClick: () => openPanel('search'), testid: 'tool-search' },
+    { id: 'layers', icon: 'layers', label: 'Layers', current: panel === 'layers', onClick: () => openPanel('layers'), testid: 'tool-layers' },
+    { id: 'tours', icon: 'tours', label: 'Tours and placemarks', short: 'Tours', current: panel === 'tours', onClick: () => openPanel('tours'), testid: 'tool-tours' },
+    surface && { id: 'edit', icon: 'roads', label: 'Edit roads', short: 'Roads', current: panel === 'edit', onClick: () => (edit ? openPanel('edit') : startEdit()), testid: 'tool-edit', badge: edit ? '•' : null, badgeTone: 'warn' },
+    selection && { id: 'inspect', icon: 'selected', label: `Selected: ${selectedName}`, short: 'Selected', current: panel === 'inspect', onClick: () => openPanel('inspect'), testid: 'tool-inspect' },
+    'spacer',
+    'sep',
+    { id: 'settings', icon: 'settings', label: 'Settings', onClick: onOpenSettings, testid: 'tool-settings' },
+    !phone && { id: 'help', icon: 'keyboard', label: 'Controls and shortcuts', short: 'Help', onClick: () => setHelp(true), testid: 'tool-help' },
+  ];
 
-      {surface && snap?.status && (
-        <div className="status-strip" role="status" data-testid="status-strip">
-          <span className={`chip wx wx-${snap.status.weather}`} data-testid="local-weather">{WX[snap.status.weather]} {snap.status.weather}</span>
-          <span className="chip" data-testid="here">{here ? `${here.biome}${here.elevation > 0 ? ` · ${Math.round(here.elevation)} m` : ` · ${Math.round(-here.elevation)} m deep`}` : ''}</span>
-          <span className="chip" data-testid="coord">{formatCoord(snap.view.x, snap.view.z)}</span>
-          {snap.status.near && <span className="chip" data-testid="near-place">{snap.status.near.d < 700 ? snap.status.near.name : `${snap.status.near.name} ${km(snap.status.near.d)}`}</span>}
-          {snap.status.volcano && <span className={`chip volcano volcano-${snap.status.volcano.status}`}>🌋 {snap.status.volcano.name} {snap.status.volcano.status}</span>}
-          <span className="chip" data-testid="chunk-count" title="Terrain tiles and detailed chunks loaded">{snap.stats.tiles ?? 0} tiles · {snap.stats.chunks ?? 0} chunks</span>
-          {snap.stats.queue > 0 && <span className="chip loading-chip" role="status" data-testid="chunk-loading"><span className="spinner small" aria-hidden="true" />Loading {snap.stats.queue} chunk{snap.stats.queue === 1 ? '' : 's'}…</span>}
-        </div>
-      )}
-
-      {tour && (
-        <div className="tour-bar" role="status" data-testid="tour-bar">
-          <span className="tour-step">{tour.k + 1} / {tour.n}</span>
-          <span className="tour-label"><small>{tour.name}</small><strong data-testid="tour-label">{tour.label}</strong></span>
-          <button className="btn small" onClick={() => stopTour('Tour stopped')} data-testid="tour-exit">Exit tour</button>
-        </div>
-      )}
-      {edit?.playtest && (
-        <div className="playtest-bar" role="status" data-testid="playtest-bar">
-          <span><strong>Playtesting your road edits.</strong> Nothing is saved until you press Save.</span>
-          <button className="btn primary small" data-testid="playtest-exit" onClick={() => {
-            simRef.current.t = edit.playtest.t;
-            setStreet(false);
-            setFollow(null);
-            setEdit({ ...edit, playtest: null, drawing: true, note: 'Back to editing — the clock is where it was.' });
-            setPanel('edit');
-          }}>← Back to editing</button>
-        </div>
-      )}
-      {follow && !street && !tour && (
-        <div className="follow-badge" role="status">
-          <span>Following <strong>{followName}</strong></span>
-          <button className="btn small" onClick={() => setFollow(null)}>Stop following</button>
-        </div>
-      )}
-      {street && (
-        <div className="street-bar" role="group" aria-label="Street level controls" data-testid="street-bar">
-          <span className="street-name" data-testid="street-name">🚶 {apiRef.current?.street.state()?.name || 'Street level'}</span>
-          <button className="btn icon" onClick={() => apiRef.current?.street.turn(35)} aria-label="Turn left">⟲</button>
-          <button className="btn icon" onClick={() => apiRef.current?.street.move(1)} aria-label="Move forward" data-testid="street-forward">↑</button>
-          <button className="btn icon" onClick={() => apiRef.current?.street.move(-1)} aria-label="Move back">↓</button>
-          <button className="btn icon" onClick={() => apiRef.current?.street.turn(-35)} aria-label="Turn right">⟳</button>
-          <button className="btn primary small" onClick={() => setStreet(false)} data-testid="street-exit">Exit street level</button>
-        </div>
-      )}
-
-      {!surface && pickInfo && !tour && (
-        <div className="region-card" data-testid="pick-card">
-          <div>
-            <h2>{pickInfo.near && pickInfo.near.d < 1500 ? pickInfo.near.name : pickInfo.biome === 'ocean' ? 'Open sea' : `Unnamed ${pickInfo.biome}`}</h2>
-            <p data-testid="pick-coord">{formatCoord(pickInfo.x, pickInfo.z)} · {pickInfo.elevation > 0 ? `${Math.round(pickInfo.elevation)} m above sea level` : `${Math.round(-pickInfo.elevation)} m deep`}</p>
-            <p className="muted">{pickInfo.near ? `${km(pickInfo.near.d)} from ${pickInfo.near.name}` : ''}{pickInfo.road ? ` · on the ${pickInfo.road}` : ''}</p>
-          </div>
-          <div className="btn-col">
-            <button className="btn primary" data-testid="land-here" onClick={() => {
-              const g = toLatLon(pickInfo.x, pickInfo.z);
-              const token = ++journey.current;
-              globeApi.current?.flyTo({ lat: g.lat, lon: g.lon, alt: 1.2 }, { duration: 1.6 }).then((ok) => ok !== false && token === journey.current && land(pickInfo.x, pickInfo.z, { dist: 1500, from: 12000 }));
-            }}>Land here ↓</button>
-            <button className="btn small" onClick={() => setPick(null)}>Close</button>
-          </div>
-        </div>
-      )}
-      {!surface && !pickInfo && !tour && !panel && <div className="orbit-hint" role="note">Tap anywhere — land, coast or open sea — then “Land here”. Or just keep zooming in.</div>}
-
-      <aside className="side-left">
+  return (
+    <div className={`app world shell view-${mode} ${shell.collapsed ? 'rail-collapsed' : ''} ${panel ? 'has-dock' : ''} ${sheetCovers ? 'has-sheet' : ''} ${street ? 'street' : ''} ${edit ? 'editing' : ''} ${edit?.playtest ? 'playtest' : ''}`} data-view={mode} data-panel={panel ?? ''} data-ready={surface ? String(surfaceReady) : 'true'} data-testid="world-explore">
+      <Rail
+        label="Explore tools" items={railItems} collapsed={shell.collapsed} onToggle={() => shell.setCollapsed(!shell.collapsed)}
+        brand={(
+          <button className="rail-brand" onClick={() => openPanel('world')} aria-expanded={panel === 'world'} aria-label={`World menu: ${rec.name}`} data-tip={rec.name} data-testid="brand">
+            <span className="logo" aria-hidden="true"><Logo /></span>
+            <span className="brand-text"><strong>{rec.name}</strong><small data-testid="seed-label">seed: {rec.seed}</small></span>
+          </button>
+        )}
+      />
+      {panel && (
+        <Dock sheet={shell.sheet} onSheet={shell.setSheet} label={panel === 'inspect' ? 'Selection' : 'Tool panel'}>
         {panel === 'search' && (
           <SearchPanel
             entries={entries} indexing={false} favourites={dataRef.current.favourites} recents={dataRef.current.recents} currentRegionId={null} world={null} featured={entries.filter((e) => e.typeLabel === 'City').slice(0, 6)}
@@ -898,33 +860,33 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
               <button className="btn small" onClick={() => setEdit({ ...edit, draft: edit.draft.slice(0, -1) })} disabled={!edit.draft.length}>Undo point</button>
             </div>
             <div className="btn-row">
-              <button className="btn small" onClick={() => editStep(-1)} disabled={!edit.undo.length || !!edit.playtest} data-testid="edit-undo">↶ Undo</button>
-              <button className="btn small" onClick={() => editStep(1)} disabled={!edit.redo.length || !!edit.playtest} data-testid="edit-redo">↷ Redo</button>
+              <button className="btn small" onClick={() => editStep(-1)} disabled={!edit.undo.length || !!edit.playtest} data-testid="edit-undo"><Icon name="undo" /> Undo</button>
+              <button className="btn small" onClick={() => editStep(1)} disabled={!edit.redo.length || !!edit.playtest} data-testid="edit-redo"><Icon name="redo" /> Redo</button>
               <button className="btn small" data-testid="edit-playtest" disabled={!!edit.playtest} onClick={() => {
                 setEdit({ ...edit, drawing: false, draft: [], playtest: { t: simRef.current.t }, note: 'Playtesting: travel the road, follow traffic, change the time. The clock is restored when you stop.' });
                 if (isPhone()) setPanel(null);
-              }}>▶ Playtest</button>
+              }}><Icon name="play" /> Playtest</button>
             </div>
             <h3>Edited roads</h3>
             <ul className="people" data-testid="edit-roads">
               {edit.current.roads.map((r) => (
                 <li key={r.id} className="result">
                   <button className="person place-btn" onClick={() => apiRef.current?.flyTo(r.pts[Math.floor(r.pts.length / 2)].x, r.pts[Math.floor(r.pts.length / 2)].z, 700)}>
-                    <span className="name">🛣 {r.name}</span>
+                    <span className="name"><Icon name="roads" /> {r.name}</span>
                     <span className="detail">{km(world.roadById[r.id]?.length ?? 0)} · {chunksOf(r).length} chunks{r.a || r.b ? ` · joins ${[r.a, r.b].filter(Boolean).map((id) => world.byId[id].name).join(' and ')}` : ''}</span>
                   </button>
                   <button className="icon-btn" aria-label={`Remove ${r.name}`} disabled={!!edit.playtest} onClick={() => {
                     const next = removeRoad(edit.current, r.id);
                     applyOverlay(next);
                     setEdit({ ...edit, undo: [...edit.undo, edit.current], redo: [], current: next, dirty: true, note: `${r.name} removed`, bad: false });
-                  }}>🗑</button>
+                  }}><Icon name="trash" /></button>
                 </li>
               ))}
             </ul>
             {!edit.current.roads.length && <p className="muted">No edits yet.</p>}
             <p className="muted save-state" data-testid="edit-status">{JSON.stringify(edit.current) === JSON.stringify(savedOverlay.current) ? 'Saved' : 'Unsaved edits'}</p>
             <div className="btn-row">
-              <button className="btn primary" onClick={() => endEdit(true)} data-testid="edit-save">💾 Save edits</button>
+              <button className="btn primary" onClick={() => endEdit(true)} data-testid="edit-save"><Icon name="save" /> Save edits</button>
               <button className="btn" onClick={() => endEdit(false)} data-testid="edit-discard">Discard</button>
             </div>
             <p className="muted">Terrain, towns and people come from the seed. Your roads are stored separately and applied on top, in every chunk they cross.</p>
@@ -937,22 +899,32 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
               {surface && <button className="btn" onClick={() => {
                 sim.forceStorm(viewRef.current.x, viewRef.current.z);
                 setToast('A storm is building here');
-              }}>⛈ Send a storm here</button>}
+              }}><Icon name="storm" /> Send a storm here</button>}
               {surface && snap?.status?.volcano && <button className="btn" onClick={() => {
                 const v = world.m.volcanoes.find((q) => q.name === snap.status.volcano.name);
                 sim.forceEruption(v);
                 setToast(`${v.name} is about to erupt`);
-              }}>🌋 Wake {snap.status.volcano.name}</button>}
-              <button className="btn" onClick={onOpenSettings}>⚙ Settings</button>
-              <button className="btn" onClick={() => setHelp(true)}>⌨ Controls and shortcuts</button>
-              <button className="btn primary" onClick={exit} data-testid="exit-home">← Save and return to the start screen</button>
+              }}><Icon name="volcano" /> Wake {snap.status.volcano.name}</button>}
+              <button className="btn" onClick={onOpenSettings}><Icon name="settings" /> Settings</button>
+              <button className="btn" onClick={() => setHelp(true)}><Icon name="keyboard" /> Controls and shortcuts</button>
+              <button className="btn primary" onClick={exit} data-testid="exit-home"><Icon name="back" /> Save and return to the start screen</button>
             </div>
           </PanelShell>
         )}
-      </aside>
-
-      <aside className="side-right">
-        {info?.kind === 'resident' && (
+        {panel === 'layers' && (
+          <PanelShell title="Layers" subtitle="What is shown over the world" onClose={() => setPanel(null)} labelledBy="layers-title" className="layers-panel">
+            <h3 className="section-title">On the map</h3>
+            <Toggle checked={layers.labels} onChange={(v) => setLayers({ ...layers, labels: v })} label="Place names" hint="Cities, towns, villages and volcanoes" testid="layer-labels" />
+            <Toggle checked={layers.marks} onChange={(v) => setLayers({ ...layers, marks: v })} label="Your placemarks" hint={`${marks.length} saved`} testid="layer-marks" />
+            {world.rail && <Toggle checked={layers.rail} onChange={(v) => setLayers({ ...layers, rail: v })} label="Railway" hint={`${world.rail.name}: the line on the small map and from afar, and station names`} testid="layer-rail" />}
+            <h3 className="section-title">Around the view</h3>
+            <Toggle checked={layers.mini} onChange={(v) => setLayers({ ...layers, mini: v })} label="Small map" hint="The chart in the corner; click it to travel" testid="layer-mini" />
+            <Toggle checked={layers.readout} onChange={(v) => setLayers({ ...layers, readout: v })} label="Location readout" hint="Weather, ground, coordinates and nearest place" testid="layer-readout" />
+            <Toggle checked={layers.stats} onChange={(v) => setLayers({ ...layers, stats: v })} label="Loading statistics" hint="How many terrain tiles and chunks are loaded" testid="layer-stats" />
+            {surface && snap?.counts && <p className="empty" data-testid="layer-counts">Near you now: {snap.counts.people} people, {snap.counts.vehicles} vehicles, {snap.counts.herds} herds.</p>}
+          </PanelShell>
+        )}
+        {panel === 'inspect' && info?.kind === 'resident' && (
           <PanelShell title={info.name} subtitle={`${info.role} · ${info.settlement}`} onClose={() => setSelection(null)} labelledBy="resident-title" className="inspector">
             <div className={`activity activity-${info.moving ? 'moving' : 'still'}`} data-testid="resident-activity">
               <span className="dot" style={{ background: info.mode === 'drive' ? '#2e86de' : '#e0a020' }} aria-hidden="true" />
@@ -970,22 +942,74 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
               <dt>Age</dt><dd>{info.age}</dd>
             </dl>
             <h3>Today</h3>
-            <ul className="plan">{info.plan.map((p, k) => <li key={k} className={`plan-${p.state === 'now' ? 'started' : p.state}`}><span>{p.state === 'done' ? '●' : p.state === 'now' ? '◐' : p.state === 'skipped' ? '✕' : '○'}</span><span className="time">{formatClock(p.at)}</span><span className="what">{p.text}</span></li>)}</ul>
+            <ul className="plan">{info.plan.map((p, k) => <li key={k} className={`plan-${p.state === 'now' ? 'started' : p.state}`}><span className="st"><Icon name={p.state === 'done' ? 'state-done' : p.state === 'now' ? 'state-now' : p.state === 'skipped' ? 'state-skipped' : 'state-later'} /></span><span className="time">{formatClock(p.at)}</span><span className="what">{p.text}</span></li>)}</ul>
           </PanelShell>
         )}
-        {info?.kind === 'vehicle' && (
+        {panel === 'inspect' && info?.kind === 'vehicle' && (
           <PanelShell title={info.name} subtitle={info.mode === 'boat' ? 'Boat' : 'Vehicle'} onClose={() => setSelection(null)} labelledBy="vehicle-title" className="inspector">
             <div className="activity" data-testid="vehicle-status"><span className="dot" style={{ background: '#2e86de' }} aria-hidden="true" /><div><strong>{info.activity}</strong></div></div>
             <div className="follow-row">{follow?.id === info.id ? <button className="btn primary" onClick={() => setFollow(null)}>Stop following</button> : <button className="btn primary" data-testid="follow-btn" onClick={() => setFollow({ type: 'vehicle', id: info.id })}>Follow</button>}</div>
           </PanelShell>
         )}
-        {info?.kind === 'herd' && (
+        {panel === 'inspect' && info?.kind === 'herd' && (
           <PanelShell title={info.name} subtitle={`${info.size} animals`} onClose={() => setSelection(null)} labelledBy="animal-title" className="inspector">
             <div className="activity" data-testid="animal-activity"><span className="dot" style={{ background: '#8b5a2b' }} aria-hidden="true" /><div><strong>{info.activity}</strong></div></div>
             <div className="follow-row">{follow?.id === info.id ? <button className="btn primary" onClick={() => setFollow(null)}>Stop following</button> : <button className="btn primary" onClick={() => setFollow({ type: 'herd', id: info.id })}>Follow the group</button>}</div>
           </PanelShell>
         )}
-        {info?.kind === 'place' && (
+        {panel === 'inspect' && info?.kind === 'train' && (
+          <PanelShell title={info.name} subtitle={info.lineName} onClose={() => setSelection(null)} labelledBy="train-title" className="inspector">
+            <div className={`activity activity-${info.moving ? 'moving' : 'still'}`} data-testid="train-status">
+              <span className="dot" style={{ background: '#1f3a5f' }} aria-hidden="true" />
+              <div><strong>{info.activity}</strong>{info.inService && <p className="reason" data-testid="train-next">Next stop {info.nextStop?.name}{info.moving ? ` · ${Math.max(1, Math.ceil(info.eta / 60))} min` : info.departsAt ? ` · leaves ${formatClock(sim.localTime(info.x) + (info.departsAt - sim.t))}` : ''}</p>}</div>
+            </div>
+            <div className="follow-row">{follow?.id === info.id ? <button className="btn primary" onClick={() => setFollow(null)}>Stop following</button> : <button className="btn primary" data-testid="follow-btn" onClick={() => {
+              setStreet(false);
+              setFollow({ type: 'train', id: info.id });
+            }}><Icon name="train" /> Follow the train</button>}</div>
+            <dl className="facts" data-testid="train-facts">
+              <dt>Going to</dt><dd>{info.destinationName ?? info.toName}</dd>
+              <dt>From</dt><dd>{info.fromName}</dd>
+              <dt>Speed</dt><dd>{Math.round(info.speed * 3.6)} km/h</dd>
+              <dt>Cars</dt><dd>{info.cars.length}</dd>
+              {info.aboard !== null && <><dt>Aboard</dt><dd data-testid="train-aboard">{info.aboard} passenger{info.aboard === 1 ? '' : 's'}</dd></>}
+            </dl>
+            {info.passengers.length > 0 && (
+              <>
+                <h3>Passengers</h3>
+                <ul className="people">{info.passengers.map((p) => <li key={p.id}><button className="person place-btn" onClick={() => setSelection({ type: 'resident', id: p.id })}><span className="name"><Icon name="person" /> {p.name}</span></button></li>)}</ul>
+              </>
+            )}
+            <h3>Stations</h3>
+            <ul className="people">{world.rail.stations.map((st) => <li key={st.id}><button className="person place-btn" onClick={() => setSelection({ type: 'station', id: st.id })}><span className="name"><Icon name="train" /> {st.name}</span></button></li>)}</ul>
+          </PanelShell>
+        )}
+        {panel === 'inspect' && info?.kind === 'station' && (
+          <PanelShell title={info.name} subtitle={`${info.lineName} · ${info.town ?? ''}`} onClose={() => setSelection(null)} labelledBy="station-title" className="inspector">
+            <div className="activity" data-testid="station-status">
+              <span className="dot" style={{ background: info.train?.here ? '#3c9a6b' : '#1f3a5f' }} aria-hidden="true" />
+              <div><strong>{info.train?.here ? (info.train.doorsOpen ? 'The train is at the platform, doors open' : 'The train is at the platform') : info.departures[0] ? `Next train leaves at ${info.departures[0].time} for ${info.departures[0].destinationName ?? info.departures[0].toName}` : 'No more trains today'}</strong><p className="reason">{info.waiting.length ? `${info.waiting.length} waiting on the platform` : 'Nobody waiting'}</p></div>
+            </div>
+            <div className="btn-row">
+              <button className="btn primary" data-testid="follow-train" onClick={() => {
+                setStreet(false);
+                setSelection({ type: 'train', id: sim.train().id });
+                setFollow({ type: 'train', id: sim.train().id });
+              }}><Icon name="train" /> Follow the train</button>
+              <button className="btn" data-testid="follow-passenger" onClick={() => followPassenger(info.id)}><Icon name="person" /> Follow the next passenger</button>
+            </div>
+            <h3>Departures</h3>
+            <ul className="plan departures" data-testid="departures">
+              {info.departures.map((d) => <li key={`${d.day}-${d.k}`} className="plan-later"><span className="st"><Icon name="clock" /></span><span className="time">{d.time}</span><span className="what">to {d.destinationName ?? d.toName} · arrives {d.arrivesTime}</span></li>)}
+            </ul>
+            <dl className="facts">
+              <dt>Where</dt><dd>{info.coord}</dd>
+              <dt>Line</dt><dd>{info.lineName}</dd>
+            </dl>
+            <button className="btn wide" onClick={() => goTo({ key: info.settlement, name: info.town, type: 'city', x: world.byId[info.settlement].x, z: world.byId[info.settlement].z, zoom: 800, site: info.settlement })}><Icon name="home" /> Go to {info.town}</button>
+          </PanelShell>
+        )}
+        {panel === 'inspect' && info?.kind === 'place' && (
           <PanelShell title={info.name} subtitle={`${info.label} · ${info.climate}${info.coastal ? ' coast' : ''}`} onClose={() => setSelection(null)} labelledBy="place-title" className="inspector">
             <dl className="facts" data-testid="place-facts">
               <dt>Where</dt><dd>{info.coord}</dd>
@@ -998,15 +1022,150 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
               {info.roads.map((r) => <li key={r.id}><button className="person place-btn" data-testid={`road-to-${r.to.id}`} onClick={() => goTo({ key: r.to.id, name: r.to.name, type: 'city', typeLabel: KIND[r.to.kind], x: r.to.x, z: r.to.z, zoom: 800, site: r.to.id })}><span className="name">{r.to.name}</span><span className="detail">{KIND[r.to.kind]} · {r.km.toFixed(1)} km by road</span></button></li>)}
             </ul>
             {!info.roads.length && <p className="muted">No road reaches this place.</p>}
-            {info.commuters > 0 && <button className="btn primary wide" data-testid="follow-commuter" onClick={() => followCommuter(info.id)}>🚗 Follow the next commuter out of town</button>}
+            {info.commuters > 0 && <button className="btn primary wide" data-testid="follow-commuter" onClick={() => followCommuter(info.id)}><Icon name="car" /> Follow the next commuter out of town</button>}
           </PanelShell>
         )}
-      </aside>
-
-      {surface && !(isPhone() && (panel || selection)) && snap?.view && (
-        <div className="map-dock"><MiniChart manifest={world.m} world={world} view={snap.view} marks={marks} onJump={(x, z) => apiRef.current?.flyTo(x, z, Math.max(600, viewRef.current.dist))} /></div>
+        {panel === 'inspect' && !info && (
+          <PanelShell title="Nothing selected" subtitle="Click a person, vehicle, boat, herd or town" onClose={() => setSelection(null)} labelledBy="inspect-empty-title" className="inspector">
+            <p className="empty">The selection is out of view or still loading.</p>
+          </PanelShell>
+        )}
+        </Dock>
       )}
-      {!(isPhone() && (panel || selection)) && (
+
+      <div className="stage">
+      <div className="canvas-wrap globe-layer" style={{ visibility: surface && surfaceReady ? 'hidden' : 'visible' }}>
+        <Globe
+          planet={planet} clockRef={clockRef} quality={settings.quality} sensitivity={settings.sensitivity} reducedMotion={reduced} apiRef={globeApi} initial={globeInitial}
+          showLabels={layers.labels && settings.labels && !surface} placemarks={layers.marks ? marks : []} interactive={!surface} minAlt={1.09} descendAlt={1.13} pin={pick}
+          onSelectRegion={(id) => {
+            const s = world.byId[id];
+            setPick({ ...toLatLon(s.x, s.z), x: s.x, z: s.z });
+            globeApi.current?.flyTo({ lat: s.lat, lon: s.lon, alt: Math.min(1.6, globeApi.current.getView().alt) }, { duration: 1.2 });
+          }}
+          onPick={(g) => setPick({ ...g, ...fromLatLon(g.lat, g.lon) })}
+          onDescend={(g) => {
+            if (modeRef.current !== 'orbit') return;
+            const p = fromLatLon(g.lat, g.lon);
+            land(p.x, p.z, { dist: Math.min(20000, (0.13 * R) / Math.cos((g.lat * Math.PI) / 180)), from: 0 });
+          }}
+          onSelectPlacemark={(m) => goTo({ key: `m:${m.id}`, name: m.name, type: 'marker', x: m.x, z: m.z, zoom: 500, transient: true })}
+        />
+      </div>
+      {surface && initial && (
+        <div className="canvas-wrap surface-layer" style={{ opacity: surfaceReady ? 1 : 0 }} data-testid="canvas-wrap">
+          <WorldScene
+            key={surfaceKey} world={world} simRef={simRef} store={storeRef.current} viewRef={viewRef} originRef={originRef} apiRef={apiRef} statsRef={statsRef} nearRef={nearRef}
+            quality={settings.quality} detailRadius={detailRadius(settings)} chunkFade={!reduced} sensitivity={settings.sensitivity} reducedMotion={reduced} initial={initial} follow={followTarget} street={street} showLabels={layers.labels && settings.labels} showRail={layers.rail}
+            selected={selectedTag} marks={layers.marks ? marks : []} draft={edit?.draft ?? null} bearingRef={bearingRef}
+            onUserInput={() => follow && null} onZoomOutLimit={toOrbit}
+            onStreetExit={(msg) => {
+              setStreet(false);
+              if (msg) setToast(msg);
+            }}
+            tapRef={tapRef}
+          />
+        </div>
+      )}
+
+
+        <div className="stage-top">
+        <div className="clock-card" role="group" aria-label="Time controls">
+          <div className="clock">
+            <span className="day" data-testid="clock-day">{DAY_NAMES[weekday(t)]}</span>
+            <span className="time" data-testid="clock-time">{formatClock(t)}</span>
+            <span className="phase">{surface ? 'Local time here · one clock everywhere' : 'Time at the centre of view'}</span>
+          </div>
+          <div className="speed">
+            <button className={`btn icon ${paused ? 'on' : ''}`} onClick={() => setPlay(!paused)} aria-label={paused ? 'Play' : 'Pause'} aria-pressed={paused} data-testid="play-pause"><Icon name={paused ? 'play' : 'pause'} /></button>
+            {SPEEDS.map((s, i) => <button key={s.id} className={`btn speed-btn ${!paused && speedIdx === i ? 'on' : ''}`} onClick={() => setSpeed(i)} aria-pressed={!paused && speedIdx === i} aria-label={`Speed ${s.label}`}>{s.label}</button>)}
+          </div>
+        </div>
+      {surface && snap?.status && layers.readout && (
+        <div className="status-strip" role="status" data-testid="status-strip">
+          <span className={`chip wx wx-${snap.status.weather}`} data-testid="local-weather"><Icon name={snap.status.weather} /> {snap.status.weather}</span>
+          <span className="chip" data-testid="here">{here ? `${here.biome}${here.elevation > 0 ? ` · ${Math.round(here.elevation)} m` : ` · ${Math.round(-here.elevation)} m deep`}` : ''}</span>
+          <span className="chip" data-testid="coord">{formatCoord(snap.view.x, snap.view.z)}</span>
+          {snap.status.near && <span className="chip" data-testid="near-place">{snap.status.near.d < 700 ? snap.status.near.name : `${snap.status.near.name} ${km(snap.status.near.d)}`}</span>}
+          {snap.status.volcano && <span className={`chip volcano volcano-${snap.status.volcano.status}`}><Icon name="volcano" /> {snap.status.volcano.name} {snap.status.volcano.status}</span>}
+          {layers.stats && <span className="chip" data-testid="chunk-count" title="Terrain tiles and detailed chunks loaded">{snap.stats.tiles ?? 0} tiles · {snap.stats.chunks ?? 0} chunks</span>}
+          {snap.stats.queue > 0 && <span className="chip loading-chip" role="status" data-testid="chunk-loading"><span className="spinner small" aria-hidden="true" />Loading {snap.stats.queue} chunk{snap.stats.queue === 1 ? '' : 's'}…</span>}
+        </div>
+      )}
+
+          <div className="quick" role="group" aria-label="Map actions">
+            {surface && <button className="btn" onClick={addPlacemark} data-testid="tool-placemark" title="Save a placemark here"><span className="ico" aria-hidden="true"><Icon name="placemark" /></span><span className="txt">Placemark</span><span className="sr-only">Save a placemark here</span></button>}
+            {surface && <button className={`btn ${street ? 'on' : ''}`} aria-pressed={street} onClick={() => {
+              setFollow(null);
+              setStreet(!street);
+            }} data-testid="tool-street" title="Street level (T)"><span className="ico" aria-hidden="true"><Icon name="street" /></span><span className="txt">Street</span><span className="sr-only">level</span></button>}
+            {surface && <button className="btn" onClick={toOrbit} data-testid="tool-orbit" title="Back to orbit (O)"><span className="ico" aria-hidden="true"><Icon name="orbit" /></span><span className="txt">Orbit</span><span className="sr-only">Back to orbit</span></button>}
+          </div>
+        </div>
+
+        <div className="stage-notices">
+          {toast && <div className="toast" role="status" data-testid="toast">{toast}</div>}
+      {tour && (
+        <div className="tour-bar" role="status" data-testid="tour-bar">
+          <span className="tour-step">{tour.k + 1} / {tour.n}</span>
+          <span className="tour-label"><small>{tour.name}</small><strong data-testid="tour-label">{tour.label}</strong></span>
+          <button className="btn small" onClick={() => stopTour('Tour stopped')} data-testid="tour-exit">Exit tour</button>
+        </div>
+      )}
+      {edit?.playtest && (
+        <div className="playtest-bar" role="status" data-testid="playtest-bar">
+          <span><strong>Playtesting your road edits.</strong> Nothing is saved until you press Save.</span>
+          <button className="btn primary small" data-testid="playtest-exit" onClick={() => {
+            simRef.current.t = edit.playtest.t;
+            setStreet(false);
+            setFollow(null);
+            setEdit({ ...edit, playtest: null, drawing: true, note: 'Back to editing — the clock is where it was.' });
+            setPanel('edit');
+          }}><Icon name="back" /> Back to editing</button>
+        </div>
+      )}
+      {follow && !street && !tour && (
+        <div className="follow-badge" role="status">
+          <span>Following <strong>{followName}</strong></span>
+          <button className="btn small" onClick={() => setFollow(null)}>Stop following</button>
+        </div>
+      )}
+      {street && (
+        <div className="street-bar" role="group" aria-label="Street level controls" data-testid="street-bar">
+          <span className="street-name" data-testid="street-name"><Icon name="street" /> {apiRef.current?.street.state()?.name || 'Street level'}</span>
+          <button className="btn icon" onClick={() => apiRef.current?.street.turn(35)} aria-label="Turn left" title="Turn left"><Icon name="rotate-left" /></button>
+          <button className="btn icon" onClick={() => apiRef.current?.street.move(1)} aria-label="Move forward" data-testid="street-forward"><Icon name="up" /></button>
+          <button className="btn icon" onClick={() => apiRef.current?.street.move(-1)} aria-label="Move back"><Icon name="down" /></button>
+          <button className="btn icon" onClick={() => apiRef.current?.street.turn(-35)} aria-label="Turn right" title="Turn right"><Icon name="rotate-right" /></button>
+          <button className="btn primary small" onClick={() => setStreet(false)} data-testid="street-exit">Exit street level</button>
+        </div>
+      )}
+
+      {!surface && pickInfo && !tour && (
+        <div className="region-card" data-testid="pick-card">
+          <div>
+            <h2>{pickInfo.near && pickInfo.near.d < pickInfo.near.radius + 150 ? pickInfo.near.name : pickInfo.biome === 'ocean' ? 'Open sea' : `Unnamed ${pickInfo.biome}`}</h2>
+            <p data-testid="pick-coord">{formatCoord(pickInfo.x, pickInfo.z)} · {pickInfo.elevation > 0 ? `${Math.round(pickInfo.elevation)} m above sea level` : `${Math.round(-pickInfo.elevation)} m deep`}</p>
+            <p className="muted">{pickInfo.near ? `${km(pickInfo.near.d)} from ${pickInfo.near.name}` : ''}{pickInfo.road ? ` · on the ${pickInfo.road}` : ''}</p>
+          </div>
+          <div className="btn-col">
+            <button className="btn primary" data-testid="land-here" onClick={() => {
+              const g = toLatLon(pickInfo.x, pickInfo.z);
+              const token = ++journey.current;
+              globeApi.current?.flyTo({ lat: g.lat, lon: g.lon, alt: 1.2 }, { duration: 1.6 }).then((ok) => ok !== false && token === journey.current && land(pickInfo.x, pickInfo.z, { dist: 1500, from: 12000 }));
+            }}>Land here <Icon name="down" /></button>
+            <button className="btn small" onClick={() => setPick(null)}>Close</button>
+          </div>
+        </div>
+      )}
+      {!surface && !pickInfo && !tour && !panel && <div className="orbit-hint" role="note">Tap anywhere — land, coast or open sea — then “Land here”. Or just keep zooming in.</div>}
+
+        </div>
+
+      {surface && layers.mini && !sheetCovers && snap?.view && (
+        <div className="map-dock"><MiniChart manifest={world.m} world={world} view={snap.view} marks={marks} rail={layers.rail ? world.rail : null} onJump={(x, z) => apiRef.current?.flyTo(x, z, Math.max(600, viewRef.current.dist))} /></div>
+      )}
+      {!sheetCovers && (
         <Compass
           bearingRef={bearingRef} showTilt={surface && !street}
           onNorth={() => (surface ? apiRef.current?.north() : null)} onZoom={(f) => (surface ? apiRef.current?.zoom(f) : globeApi.current?.zoom(f))}
@@ -1014,10 +1173,10 @@ export default function WorldExplore({ rec, start = 'resume', settings, onExit, 
         />
       )}
       {surface && !surfaceReady && <div className="transition descending" role="status" data-testid="transition"><div className="transition-card"><span className="spinner" aria-hidden="true" />Descending…</div></div>}
-      {toast && <div className="toast" role="status" data-testid="toast">{toast}</div>}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {prompt && <PromptDialog {...prompt} onCancel={() => setPrompt(null)} />}
       {confirm && <ConfirmDialog {...confirm} onCancel={() => setConfirm(null)} />}
+      </div>
     </div>
   );
 }

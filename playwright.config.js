@@ -24,7 +24,7 @@ export default defineConfig({
     timeout: 180000,
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1366, height: 820 } } },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1920, height: 820 } } }, // wide enough that the map beside the sidebar and docked panel is about 1366 px
     { name: 'phone', use: { ...devices['Pixel 7'], channel: 'chrome' } },
   ],
 });

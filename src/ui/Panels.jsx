@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { DAY_SHORT, SHOP_TYPES, PLAYER_SHOP_TYPES, formatHours } from '../engine/index.js';
 import { roleLabel } from '../engine/sim.js';
+import { Icon } from './icons.jsx';
 
-const STATUS_ICON = { pending: '○', started: '◐', done: '●', skipped: '✕' };
+const STATUS_ICON = { pending: 'state-later', started: 'state-now', done: 'state-done', skipped: 'state-skipped' };
 
 export function PanelShell({ title, subtitle, onClose, children, className = '', labelledBy }) {
   return (
@@ -12,7 +13,7 @@ export function PanelShell({ title, subtitle, onClose, children, className = '',
           <h2 id={labelledBy}>{title}</h2>
           {subtitle && <p className="sub">{subtitle}</p>}
         </div>
-        <button className="icon-btn" onClick={onClose} aria-label="Close panel">✕</button>
+        <button className="icon-btn" onClick={onClose} aria-label="Close panel"><Icon name="close" /></button>
       </header>
       <div className="panel-body">{children}</div>
     </section>
@@ -80,7 +81,7 @@ export function ResidentPanel({ info, following, onFollow, onUnfollow, onSelectP
         {info.plan.length === 0 && <li className="muted">Nothing planned</li>}
         {info.plan.map((p) => (
           <li key={p.id} className={`plan-${p.status}`}>
-            <span className="st" aria-label={p.status}>{STATUS_ICON[p.status]}</span>
+            <span className="st" role="img" aria-label={p.status}><Icon name={STATUS_ICON[p.status]} /></span>
             <span className="time">{p.time}</span>
             <span className="what">{p.reason}</span>
           </li>
@@ -200,7 +201,7 @@ export function WorldPanel({ seed, onGenerate, onRandom, onClose, savedAt, saveE
         <label htmlFor="seed-input">Seed</label>
         <div className="seed-row">
           <input id="seed-input" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck="false" maxLength={60} />
-          <button type="button" className="btn" onClick={() => setValue(onRandom())} aria-label="Random seed">🎲 Random</button>
+          <button type="button" className="btn" onClick={() => setValue(onRandom())} aria-label="Random seed"><Icon name="dice" /> Random</button>
         </div>
         <button type="submit" className="btn primary">Generate world…</button>
         <p className="muted">Generating replaces the current world. You’ll be asked to confirm first.</p>

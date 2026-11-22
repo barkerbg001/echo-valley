@@ -7,7 +7,7 @@ One seed, one living world. Uniseed is a browser-based globe explorer, living-wo
 - **Create Map**: shape terrain, draw roads and paths, place homes and workplaces, check that people can get to work, playtest it, and save it as another world.
 - **My Worlds** keeps every saved and imported world in your browser.
 
-Fully client-side: Vite + React + Three.js (React Three Fiber + Drei). No accounts, backend or API keys at run time. All terrain, models and imagery are procedural and original to this project; the audio clips in `public/audio/` were generated with ElevenLabs.
+Fully client-side: Vite + React + Three.js (React Three Fiber + Drei). No accounts, backend or API keys at run time. Terrain, buildings, people, animals, boats and trees are procedural and original to this project. The cars, vans and train cars are adapted from Kenney's CC0 kits, the icons are Lucide, and two audio clips were generated with ElevenLabs — sources, licences and modifications are in [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md). A comparison with other world and transport games, and the backlog that came out of it, is in [docs/COMPETITOR_FEATURE_MATRIX.md](docs/COMPETITOR_FEATURE_MATRIX.md).
 
 ## Run
 
@@ -37,6 +37,28 @@ npm run preview    # serves dist/ on http://localhost:4173
 
 If 3D graphics can't start, the start screen says so and the library still works (rename, duplicate, export, import, delete). Append `?nowebgl` to the URL to see that mode on any machine.
 
+## Finding your way around
+
+Explore and Create Map share one layout.
+
+- **Sidebar** (left): a slim rail of tools. **Collapse** shrinks it to icons with tooltips; the choice is remembered. In Explore: *Search and places*, *Layers*, *Tours and placemarks*, *Edit roads*, *Selected* (when something is selected), *Settings*, *Help*; the world's name at the top opens the world menu (storms, exit).
+- **Docked panel**: one panel at a time opens beside the rail and the map makes room for it, so what you are looking at stays in the middle of the view. On a small laptop (up to 1300 px wide) the panel lies over the edge of the map instead, and the map's controls move clear of it. **Esc** backs out: field, selection, then panel.
+- **Selecting** a person, vehicle, boat, herd, train, station or town shows its details in the docked panel — never on top of the thing itself. *Follow* is in the panel; closing it returns to whatever panel you had open before.
+- **On the map**: time and speed (top left), where you are (weather, ground, coordinates, nearest place), *Placemark*, *Street* and *Orbit* (top right), compass and small map (bottom right), and one stack of notices at the bottom (following, street level, tours, messages) that never overlap.
+- **Phone**: the rail is a bottom toolbar and the panel a bottom sheet. Drag-handle at its top collapses it to its title so you can see the world; tap again to bring it back.
+- **Create Map**: *Exit* at the top of the rail; **Tools** and **Checks** (with a count of problems) below. The panel has **Select / Erase** at the top, then tabs — **Terrain**, **Roads**, **Objects**, **Nature**, **Checks** — with the options for the chosen tool underneath and the details of whatever is selected in a card above the tabs. Undo, redo, save state, **Save**, **Export** and **Playtest** stay in a compact header over the map. The tool, tab and options are as you left them when you come back from a playtest.
+
+## The railway
+
+Seed `uniseed-prime` has one passenger line, the **Eleport–Wrenehaven Railway**: 6.7 km of single track between **Eleport Station** (59.158°S 21.683°E) and **Wrenehaven Station** (56.521°S 24.781°E), crossing 23 chunk boundaries through forest beside the coast road. A three-car set (driving car, coach, driving car) shuttles all day: it leaves Eleport at :10, :30 and :50 past each hour from 05:30 to 23:10, takes 4 min 43 s, and leaves Wrenehaven eight minutes after each Eleport departure.
+
+**The easiest way to see a departure:** Explore → **Search** → `Eleport Station` → the station's panel shows whether the train is at the platform and the next five departures. Press **Follow the train**, or **Follow the next passenger**: the clock jumps to the moment a resident sets out, and you go with them — walking to the station, waiting, boarding, riding to Wrenehaven, getting off and walking on to where they were going. Their panel lists each stage with its time. From a fresh start the first such trip is Rosa Dlamini's outing on the 10:30. Use **60×** to shorten the walk.
+
+- **Layers → Railway** shows or hides station names, the line on the small map and the line seen from far off.
+- Click the train to see where it is going, its next stop and how long until it gets there, its speed, and who is aboard (when it is near the view).
+- The train's position is a function of the clock alone, so it keeps running wherever you are looking, and reloading mid-journey resumes the same journey. 36 residents of Eleport and 4 of Wrenehaven travel by train: weekday commuters and, about one day in three, retirees on a day out.
+- Other seeds get a line where a town and a village 7–13 km apart can be joined within the limits (curves no tighter than about 250 m, gradients under 2.5 %, bridges under 220 m); 37 of 40 seeds tried did. `node scripts/generate-world.mjs --seed <seed> --out ./world-output` reports it, and `--place "Eleport Station"` describes a station.
+
 ## A route across the default planet
 
 Seed `uniseed-prime`. Every name and coordinate below comes out of the generator; none is hand-placed, and the same route is there every time.
@@ -50,6 +72,8 @@ Seed `uniseed-prime`. Every name and coordinate below comes out of the generator
 7. **Orbit** (**O**, or keep scrolling out) lifts you straight up from where you are; the globe appears centred on the same spot. Land again anywhere along the road — for example **58.00°S 23.65°E**, the middle of it — and the same road, forest and coast are there.
 8. **Tours** has a built-in flight across this world, and you can add any view as a stop. **Placemark** saves a spot; placemarks show in Search, on the ground and on the globe.
 9. **Edit roads**: tap points on the ground to draw a road. Ends join towns and roads they touch. **Finish** grades it into the terrain in every chunk it crosses and adds it to the route network; commuters use it if it is quicker. **Undo/Redo**, **Playtest** (the clock is put back when you return), **Save edits** or **Discard**. Edits are stored as an overlay on the planet, apart from the generated terrain.
+
+Stations are in **Search** too (`Eleport Station`, `Wrenehaven Station`).
 
 Older planets made of four separate regions still open from **My Worlds**, labelled *Classic planet (four separate regions)*, with their tools — layers, measure, **Close path**, **Open shop**, **Scenarios**, **Next morning**, **Skip to Saturday** — unchanged. To play the classic single-region seed, use **My Worlds → New world from a seed → Single region — coast → `maple-green-421`**.
 
@@ -128,7 +152,7 @@ Other tools: **Paint land** (grass, forest, sand, heath, rock, lava field — fo
 | Search, orbit | **/**, **O** | buttons |
 | Layers, measure (classic planets and regions) | **L**, **M** | buttons |
 | Finish a road while editing roads | **Enter** | Finish button |
-| Leave a tour, street level, follow or tool | **Esc** | the button on each bar |
+| Leave a tour, street level, follow or tool; clear the selection; close the panel | **Esc** | the button on each bar, ✕ on the panel |
 | Shortcut guide | **?** | **?** button |
 
 Camera flights are interruptible: any drag, scroll or key cancels them. With *Reduce motion* on they become instant cuts and the menu planet stops spinning.
@@ -145,6 +169,7 @@ Editor: left-drag paints while a brush is active (middle-drag orbits, right-drag
 - **Chunks** (`tiles.js`): terrain tiles form a quadtree from level 3 to level 10. Each chunk's roads, rivers, streets, lots and trees are a pure function of the seed and the chunk id, so a chunk is identical whichever neighbour loaded first. Roads and rivers are single polylines defined once for the planet and clipped per chunk, so they meet exactly at chunk edges; each street belongs to exactly one chunk.
 - **Settlements** (`settlement.js`): a village, town or city is planned whole — streets, lots, homes, shops, offices, school, park, harbour, trails, residents and their jobs — from its id, and cached (14 at a time).
 - **Simulation** (`sim.js`): one world clock. Where a resident, van, boat, herd, storm or eruption is at any moment is a function of the seed, your road edits and the clock, so nothing needs to stay loaded: agents keep their ids, destinations and progress across chunk boundaries and after their chunks unload, distant activity costs nothing until you look, and a save is just the clock plus the storms and eruptions you forced. Local time follows longitude.
+- **Railway** (`rail.js`): one line per world, routed over the terrain with limits on curvature and gradient, graded into `World.height` like a road (except on bridge spans), cut into chunk pieces that meet exactly at chunk edges. The train's position, each car's place on the curve, the timetable and every passenger's stage are functions of the clock.
 - **Edits** (`overlay.js`): roads you draw are an overlay anchored to world coordinates, versioned and saved with the world record, separate from anything the generator produces.
 
 ### Classic regions and created maps (`src/engine/`)
@@ -196,7 +221,18 @@ npm run test:e2e     # Playwright against the production build (desktop + Pixel 
 npm run check        # unit tests + production build
 ```
 
-The e2e suite uses the locally installed Google Chrome (`channel: 'chrome'`) with SwiftShader software WebGL, so it is slow. `e2e/world.spec.js` is the continuous-planet walkthrough: land on an unmarked coast, travel inland across chunk boundaries, street level, follow a commuter between two settlements across a page reload, return to orbit, land in mountains and on open sea, draw a road across chunk boundaries, playtest it, save and reopen; plus a phone run by touch and a check that a classic planet still opens. The other specs cover the Creator journey, the original regional scenarios, the no-WebGL library, editor drafts, a volcano scenario and phone-sized touch runs.
+The e2e suite uses the locally installed Google Chrome (`channel: 'chrome'`) with SwiftShader software WebGL, so it is slow (about 20 minutes). The desktop project is 1920×820, which leaves a map of about 1366 px beside the sidebar and docked panel; the phone project is Chrome's Pixel 7 emulation with touch (an emulated phone, not a device). Each test runs on one of the two and is skipped on the other.
+
+| Spec | What it covers |
+| --- | --- |
+| `world.spec.js` | The continuous planet: unmarked landing, travel across chunks, street level, commuter across a reload, mountains and open sea, road editing; a phone run; a classic planet still opens |
+| `rail.spec.js` | Station search, rail layer, a passenger's walk–wait–board–ride–alight–walk across chunk boundaries and a reload, train inspector and follow; station and train panels on the phone |
+| `layout.spec.js` | Sidebar and docked panel: search and fly, layers, inspect and follow a vehicle, collapse and reopen, wheel and clicks not reaching the map; small-laptop overlay; keyboard and focus |
+| `creator.spec.js` | The editor journey through the tabbed panel, drafts, volcano scenario; the editor by touch |
+| `settings.spec.js` | Render distance; sound and chunk loading |
+| `flow.spec.js`, `explore.spec.js` | Classic regional scenarios, the library without 3D graphics, classic phone HUD |
+
+`node scripts/ui-shots.mjs <dir>` captures the interface at 1920×1080, 1280×720 and the phone size; `node scripts/model-shots.mjs <dir>` captures close-ups of the models.
 
 ## Code layout
 
@@ -222,7 +258,10 @@ src/world/         plain JS — the continuous planet; runs in Node, the CLI and
   settlement.js    streets, lots and residents of one settlement
   tiles.js         terrain tiles, chunk contents, level-of-detail selection, bounded caches
   sim.js           schedule-driven residents, vans, boats, herds, weather, volcanoes
+  rail.js          railway alignment, train kinematics, timetable
   overlay.js       road edits
+src/scene/world/    Agents.jsx and models.js (people, animals, boats, cars), kit.js and vehicleModels.js (Kenney cars), Rail.jsx and trainModels.js (track, stations, train)
+src/ui/Shell.jsx    rail, docked panel, tabs, toggles; icons.jsx is the icon set; src/shell.css their styles
 src/audio/         audio.js (Web Audio engine), mix.js (what you hear where), synth.js (procedural clips)
 public/audio/      generated clips and manifest.json
   area.js          area descriptions for the CLI
@@ -240,6 +279,9 @@ docs/CHECKPOINT.md verification log, performance notes and screenshots
 
 Continuous planet:
 
+- One railway line with two stations and one train. There is no track laying, no second train or passing loop, no signalling and no freight; a road you draw across the line gets a crossing but is not re-graded to the rail. Station footpaths are straight and are not checked against roads.
+- Passengers aboard are not drawn inside the cars. Clock times on a rider's plan use their home town's local time, which differs from the far station's by up to twelve minutes on this line.
+- The classic four-region view and the playtest of a created map keep their older floating panels; they have the new icons but not the sidebar.
 - The chart is Mercator: ground distances are true to the metre locally, but the same 384 m chunk covers less of the globe toward the poles, so high-latitude land looks larger on the ground than on the globe. The surface stops at the ice sheets near ±85°; you cannot cross a pole.
 - Buildings, streets, trees, people and vehicles are drawn within the full-detail radius (0.8–1.5 km); beyond it you see terrain, roads, rivers and settlement footprints only.
 - Vehicles travel at fixed speeds and do not queue, overtake or react to weather. Residents follow daily plans; there are no households changing, no shops opening or closing, and the classic interventions (Close path, Open shop, scenarios, skip to a day) are not available here.

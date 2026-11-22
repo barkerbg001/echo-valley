@@ -8,17 +8,22 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { Lighting } from '../Lighting.jsx';
-import { GEO, mat, COLORS } from '../assets.js';
+import { GEO, mat, COLORS, NIGHT } from '../assets.js';
 import { QUALITY, cacheLimits } from '../../persistence/settings.js';
-import { CHUNK, LEVEL, W, dx, wrapX, clampZ, ZLIM } from '../../world/chart.js';
+import { CHUNK, LEVEL, W, dx, wrapX, clampZ, ZLIM, toLatLon } from '../../world/chart.js';
 import { selectTiles, N } from '../../world/tiles.js';
 import { tzOf } from '../../world/sim.js';
 import { shadeColor } from './paint.js';
 import { BIOME } from '../../world/manifest.js';
+import { hashString } from '../../engine/rng.js';
+import { TREE, treeForm, SHARED_GEOMETRY } from './models.js';
+import { Agents } from './Agents.jsx';
+import { Rail, railDetail } from './Rail.jsx';
 
 const FINE = { low: 800, medium: 1100, high: 1500 };
 const DS = { side: THREE.DoubleSide };
 const tmpO = new THREE.Object3D();
+tmpO.rotation.order = 'YXZ'; // turn, then tilt: an awning leans out from whichever wall it is on
 const tmpC = new THREE.Color();
 const tmpV = new THREE.Vector3();
 const levelMats = Array.from({ length: LEVEL + 1 }, (_, l) => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: (LEVEL - l) * 2, polygonOffsetUnits: (LEVEL - l) * 2 }));
@@ -110,7 +115,7 @@ function instanced(geometry, material, items, cast = false) {
   const m = new THREE.InstancedMesh(geometry, material, items.length);
   items.forEach((it, i) => {
     tmpO.position.set(it.x, it.y, it.z);
-    tmpO.rotation.set(0, it.ry ?? 0, 0);
+    tmpO.rotation.set(it.rx ?? 0, it.ry ?? 0, 0);
     tmpO.scale.set(it.sx, it.sy, it.sz);
     tmpO.updateMatrix();
     m.setMatrixAt(i, tmpO.matrix);
@@ -123,16 +128,44 @@ function instanced(geometry, material, items, cast = false) {
 }
 
 const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.85 });
-const treeGeo = (() => {
-  const g = new THREE.ConeGeometry(0.5, 1, 6).translate(0, 0.62, 0);
-  return g;
-})();
-const roundGeo = new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.75, 0);
+const treeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9, vertexColors: true });
+const SHARED = new Set([...Object.values(GEO), ...SHARED_GEOMETRY]); // never disposed with a chunk
+const DOORS = ['#7a3b2e', '#2f4858', '#3a5a40', '#5c3d2e', '#8a1c1c', '#33415c'];
+const AWNINGS = ['#6aa84f', '#e69138', '#a64d79', '#3d85c6', '#cc0000', '#674ea7'];
+const TREE_TINTS = ['#ffffff', '#e6f0dc', '#f6efd9', '#dfeee0'];
+const TRIM = '#f1ece2';
+const STONE = '#c9c0ae';
+const IRON = '#4a5058';
+const TIMBER = '#8a5a3a';
+
+/**
+ * The four walls of a lot's building, front first. The front is the wall that faces the lot's door
+ * (and so its street). Each wall has an outward normal, its distance from the centre and its width.
+ */
+function wallsOf(l, x, z, w = l.w, d = l.d, yaw = l.yaw) {
+  const ry = -yaw;
+  const zx = Math.sin(ry);
+  const zz = Math.cos(ry);
+  const fx = l.door ? dx(l.x, l.door.x) : zx;
+  const fz = l.door ? l.door.z - l.z : zz;
+  const along = fx * zx + fz * zz;
+  const across = fx * zz - fz * zx;
+  const deep = Math.abs(along) >= Math.abs(across);
+  const s = Math.sign(deep ? along : across) || 1;
+  const nx = deep ? zx * s : zz * s;
+  const nz = deep ? zz * s : -zx * s;
+  const half = deep ? d / 2 : w / 2;
+  const span = deep ? w : d;
+  const wall = (ax, az, h2, sp) => ({ x, z, nx: ax, nz: az, half: h2, span: sp, ry: Math.atan2(ax, az) });
+  return [wall(nx, nz, half, span), wall(-nx, -nz, half, span), wall(nz, -nx, span / 2, half * 2), wall(-nz, nx, span / 2, half * 2)];
+}
+
+/** A box on a wall: `u` along it, `y` its base, `out` how far its centre stands off the wall. */
+const onWall = (f, u, y, w, h, depth, out, color, rx) => ({ x: f.x + f.nx * (f.half + out) + f.nz * u, y, z: f.z + f.nz * (f.half + out) - f.nx * u, sx: w, sy: h, sz: depth, ry: f.ry, color, rx });
 
 /** Everything in one finest-level chunk, as a group positioned at the chunk's corner. */
 function buildDetail(content, world, treeShare) {
   const group = new THREE.Group();
-  const loc = (p) => ({ x: p.x - content.x0, z: p.z, y: p.y });
   const local = (pts) => pts.map((p) => ({ x: p.x - content.x0, y: p.y, z: p.z - content.z0 }));
   const follow = (pts, step = 8) => {
     const out = [];
@@ -148,7 +181,6 @@ function buildDetail(content, world, treeShare) {
     }
     return out;
   };
-  void loc;
   const acc = () => ({ pos: [], idx: [] });
   const verge = acc();
   const road = acc();
@@ -156,6 +188,26 @@ function buildDetail(content, world, treeShare) {
   const trail = acc();
   const water = acc();
   const dashes = [];
+  // small things, all boxes: one instanced draw for everything painted, one for glass, one for lamps
+  const extras = [];
+  const glass = [];
+  const lampHeads = [];
+  const lamp = (x, y, z, toward) => {
+    const s = Math.sin(toward);
+    const c = Math.cos(toward);
+    extras.push({ x, y, z, sx: 0.16, sy: 5.2, sz: 0.16, color: IRON }, { x: x + s * 0.6, y: y + 5.1, z: z + c * 0.6, sx: 0.1, sy: 0.1, sz: 1.3, ry: toward, color: IRON });
+    lampHeads.push({ x: x + s * 1.15, y: y + 4.97, z: z + c * 1.15, sx: 0.36, sy: 0.14, sz: 0.62, ry: toward });
+  };
+  const bench = (x, y, z, face) => {
+    const s = Math.sin(face);
+    const c = Math.cos(face);
+    extras.push(
+      { x, y: y + 0.4, z, sx: 1.7, sy: 0.08, sz: 0.5, ry: face, color: TIMBER },
+      { x: x - s * 0.24, y: y + 0.4, z: z - c * 0.24, sx: 1.7, sy: 0.55, sz: 0.07, ry: face, color: TIMBER },
+      { x: x + c * 0.7, y, z: z - s * 0.7, sx: 0.08, sy: 0.42, sz: 0.45, ry: face, color: IRON },
+      { x: x - c * 0.7, y, z: z + s * 0.7, sx: 0.08, sy: 0.42, sz: 0.45, ry: face, color: IRON },
+    );
+  };
   for (const r of content.roads) {
     const pts = local(r.pts);
     strip(pts, 13, 0.1, verge);
@@ -171,8 +223,24 @@ function buildDetail(content, world, treeShare) {
     const pts = local(s.pts);
     strip(pts, 11.5, 0.1, verge);
     strip(pts, 7.2, 0.2, road);
+    // street furniture stands on the verge, clear of the carriageway (3.6 m) and of people walking (4.5 m)
+    const a = pts[0];
+    const b = pts[1];
+    const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const tx = (b.x - a.x) / L;
+    const tz = (b.z - a.z) / L;
+    const at = (f, side) => [a.x + (b.x - a.x) * f - tz * side * 5.35, a.y + 0.1, a.z + (b.z - a.z) * f + tx * side * 5.35, Math.atan2(tz * side, -tx * side)];
+    lamp(...at(0.27, 1));
+    lamp(...at(0.73, -1));
+    const hs = hashString(s.id);
+    if (hs % 3 === 0) bench(...at(0.5, hs & 8 ? 1 : -1));
   }
-  for (const t of content.trails) strip(follow(t.pts), 2, 0.14, trail);
+  for (const t of content.trails) strip(follow(t.pts), t.kind === 'footpath' ? 2.6 : 2, 0.14, trail);
+  const rail = railDetail(content, { strip, acc, extras, lamp });
+  for (const [a, color, opt] of [[rail.ballast, rail.colors.ballast, DS], [rail.steel, rail.colors.steel, { ...DS, roughness: 0.4, metalness: 0.5 }], [rail.deck, rail.colors.deck, DS]]) {
+    const m = stripMesh(a, mat(color, opt));
+    if (m) group.add(m);
+  }
   for (const r of content.rivers) strip(local(r.pts), r.width + 3, 0.05, water);
   for (const [a, material] of [[verge, mat(COLORS.sidewalk, DS)], [road, mat(COLORS.asphalt, DS)], [edited, mat('#7a4a6a', DS)], [trail, mat('#c9a978', DS)], [water, mat('#4f9cc0', { ...DS, roughness: 0.25, transparent: true, opacity: 0.92 })]]) {
     const m = stripMesh(a, material);
@@ -180,57 +248,175 @@ function buildDetail(content, world, treeShare) {
   }
   const add = (m) => m && group.add(m);
   add(instanced(GEO.box, mat(COLORS.marking), dashes));
-  // buildings: a body and a roof each, all in two instanced draws per chunk
+
+  // buildings: walls go a metre into the ground and the plinth deeper still, so nothing floats on a slope
   const bodies = [];
-  const roofs = [];
+  const hips = [];
+  const gables = [];
+  const flats = [];
   const slabs = [];
-  const extras = [];
+  const planted = [];
+  const windowRow = (f, y, n, w, h, skipMiddle) => {
+    for (let k = 0; k < n; k++) {
+      const u = (k - (n - 1) / 2) * (f.span / n);
+      if (skipMiddle && Math.abs(u) < 1.4) continue;
+      glass.push(onWall(f, u, y, w, h, 0.12, 0.02));
+    }
+  };
   for (const l of content.lots) {
     const x = l.x - content.x0;
     const z = l.z - content.z0;
     const ry = -l.yaw;
+    const base = l.y + 0.1;
+    const hsh = hashString(l.id);
+    const xx = Math.cos(ry);
+    const xz = -Math.sin(ry);
+    const at = (a, b) => [x + xx * a - xz * b, z + xz * a + xx * b]; // lot-local to chunk
     if (l.kind === 'park') {
-      slabs.push({ x, y: l.y - 0.4, z, sx: l.w * 1.5, sy: 0.55, sz: l.d * 1.5, ry, color: COLORS.park });
-      extras.push({ x, y: l.y + 0.1, z, sx: 2.4, sy: 1.6, sz: 2.4, color: '#d9d2c2' });
+      slabs.push({ x, y: l.y - 1.4, z, sx: l.w * 1.5, sy: 1.55, sz: l.d * 1.5, ry, color: COLORS.park });
+      extras.push({ x, y: l.y + 0.1, z, sx: 1.8, sy: 1.0, sz: 1.8, ry, color: '#d9d2c2' }, { x, y: l.y + 1.1, z, sx: 0.55, sy: 1.7, sz: 0.4, ry, color: '#6f7f6a' });
+      for (const s of [-1, 1]) {
+        const [px, pz] = at(s * 4.2, 0);
+        bench(px, l.y + 0.15, pz, ry + (s > 0 ? Math.PI / 2 : -Math.PI / 2));
+      }
+      for (const [a, b] of [[-8, -8], [8, -7], [-7, 8], [8, 8]]) {
+        const [px, pz] = at(a, b);
+        planted.push({ x: px + content.x0, z: pz + content.z0, y: l.y + 0.1, s: 0.75 + ((hsh >>> (a + b + 16)) % 30) / 100, v: (hsh >>> (a + 9)) & 1 });
+      }
       continue;
     }
-    slabs.push({ x, y: l.y - 0.6, z, sx: l.w + 5, sy: 0.7, sz: l.d + 6, ry, color: l.kind === 'house' ? COLORS.lawn : COLORS.paving });
+    slabs.push({ x, y: l.y - 2.4, z, sx: l.w + 5, sy: 2.5, sz: l.d + 6, ry, color: l.kind === 'house' ? COLORS.lawn : COLORS.paving });
     if (l.kind === 'lighthouse') {
-      bodies.push({ x, y: l.y, z, sx: 4.4, sy: 11, sz: 4.4, color: '#f6f1e6' }, { x, y: l.y + 11, z, sx: 3.6, sy: 4, sz: 3.6, color: '#c9412f' });
-      extras.push({ x, y: l.y + 15, z, sx: 2.6, sy: 2.2, sz: 2.6, color: '#fff4d6' });
+      bodies.push({ x, y: l.y - 1, z, sx: 4.4, sy: 12, sz: 4.4, color: '#f6f1e6' }, { x, y: l.y + 11, z, sx: 3.6, sy: 4, sz: 3.6, color: '#c9412f' });
+      extras.push({ x, y: l.y + 14.8, z, sx: 5, sy: 0.3, sz: 5, color: IRON });
+      glass.push({ x, y: l.y + 15.1, z, sx: 2.6, sy: 2.2, sz: 2.6 });
+      hips.push({ x, y: l.y + 17.3, z, sx: 3.6, sy: 1.8, sz: 3.6, color: '#c9412f' });
+      const F = wallsOf(l, x, z, 4.4, 4.4, 0);
+      extras.push(onWall(F[0], 0, base, 1.1, 2.2, 0.12, 0.02, DOORS[hsh % DOORS.length]));
+      for (const wy of [4.2, 7.6]) glass.push(onWall(F[0], 0, l.y + wy, 0.8, 1.2, 0.12, 0.02), onWall(F[1], 0, l.y + wy + 1.6, 0.8, 1.2, 0.12, 0.02));
       continue;
     }
-    bodies.push({ x, y: l.y, z, sx: l.w, sy: l.h, sz: l.d, ry, color: l.color });
-    if (l.kind === 'house' || l.kind === 'school' || l.kind === 'hut' || l.kind === 'station') roofs.push({ x, y: l.y + l.h, z, sx: l.w + 0.8, sy: 2.6, sz: l.d + 0.8, ry, color: l.roof });
-    else {
-      roofs.push({ x, y: l.y + l.h, z, sx: l.w + 0.4, sy: 0.5, sz: l.d + 0.4, ry, color: l.roof, flat: true });
-      if (l.kind === 'shop') extras.push({ x: x + Math.sin(-ry) * 0, y: l.y + 2.6, z, sx: l.w + 0.6, sy: 0.5, sz: l.d + 0.6, ry, color: ['#6aa84f', '#e69138', '#a64d79', '#3d85c6', '#cc0000', '#674ea7'][l.id.length % 6] });
+    bodies.push({ x, y: l.y - 1, z, sx: l.w, sy: l.h + 1, sz: l.d, ry, color: l.color });
+    const F = wallsOf(l, x, z);
+    const top = l.y + l.h;
+    if (l.kind === 'house') {
+      const floors = l.h >= 6 ? 2 : 1;
+      for (let f = 0; f < floors; f++) {
+        const wy = base + 0.95 + f * 3;
+        for (const u of f ? [-0.3, 0, 0.3] : [-0.3, 0.3]) glass.push(onWall(F[0], u * F[0].span, wy, 1.3, 1.3, 0.12, 0.02));
+        for (const u of [-0.25, 0.25]) glass.push(onWall(F[1], u * F[1].span, wy, 1.3, 1.3, 0.12, 0.02));
+        glass.push(onWall(F[2], 0, wy, 1.3, 1.3, 0.12, 0.02), onWall(F[3], 0, wy, 1.3, 1.3, 0.12, 0.02));
+      }
+      const path = 11.2 - F[0].half; // from the door to the verge of the street
+      extras.push(
+        onWall(F[0], 0, base, 1.05, 2.1, 0.12, 0.02, DOORS[hsh % DOORS.length]),
+        onWall(F[0], 0, base - 0.05, 1.7, 0.2, 0.9, 0.45, STONE),
+        onWall(F[0], 0, l.y - 0.2, 1.3, 0.34, path, path / 2, COLORS.path),
+        { x, y: top - 0.1, z, sx: l.w + 0.9, sy: 0.18, sz: l.d + 0.9, ry, color: TRIM },
+      );
+      (hsh % 3 ? gables : hips).push({ x, y: top, z, sx: l.w + (hsh % 3 ? 1 : 0.8), sy: 2.6, sz: l.d + (hsh % 3 ? 1.1 : 0.8), ry, color: l.roof });
+      if (hsh & 16) {
+        const [cx, cz] = at(l.w * 0.27, l.d * 0.1);
+        extras.push({ x: cx, y: top + 0.3, z: cz, sx: 0.75, sy: 2.8, sz: 0.75, ry, color: '#9c5a48' }, { x: cx, y: top + 3.1, z: cz, sx: 0.9, sy: 0.14, sz: 0.9, ry, color: '#6d5a4b' });
+      }
+      continue;
+    }
+    if (l.kind === 'school' || l.kind === 'hut' || l.kind === 'station') hips.push({ x, y: top, z, sx: l.w + 0.8, sy: 2.6, sz: l.d + 0.8, ry, color: l.roof });
+    else flats.push({ x, y: top, z, sx: l.w + 0.4, sy: 0.5, sz: l.d + 0.4, ry, color: l.roof });
+    if (l.kind === 'shop') {
+      const colour = AWNINGS[hsh % AWNINGS.length];
+      const sp = F[0].span;
+      glass.push(onWall(F[0], -sp * 0.28, base + 0.55, sp * 0.3, 1.8, 0.12, 0.02), onWall(F[0], sp * 0.28, base + 0.55, sp * 0.3, 1.8, 0.12, 0.02));
+      extras.push(
+        onWall(F[0], 0, base, 1.3, 2.2, 0.12, 0.02, '#3b4650'),
+        onWall(F[0], 0, base + 2.8, sp - 0.6, 0.65, 0.24, 0.06, colour),
+        onWall(F[0], 0, base + 2.5, sp - 1.4, 0.1, 1.5, 0.78, colour, 0.26),
+      );
+      windowRow(F[0], base + 3.55, 3, 1.3, 1.0);
+      windowRow(F[1], base + 3.55, 2, 1.3, 1.0);
+      glass.push(onWall(F[2], 0, base + 3.55, 1.3, 1.0, 0.12, 0.02), onWall(F[3], 0, base + 3.55, 1.3, 1.0, 0.12, 0.02));
+    } else if (l.kind === 'office') {
+      // a lobby at street level, then a band of glass round every floor above
+      const floors = Math.max(2, Math.floor(l.h / 3.2));
+      const fh = l.h / floors;
+      for (let f = 1; f < floors; f++) glass.push({ x, y: l.y + f * fh + fh * 0.28, z, sx: l.w + 0.16, sy: fh * 0.5, sz: l.d + 0.16, ry });
+      glass.push(onWall(F[0], 0, base, F[0].span * 0.55, 2.4, 0.14, 0.02));
+      extras.push(onWall(F[0], 0, base, 1.9, 2.3, 0.2, 0.05, '#2f3a44'), onWall(F[0], 0, base + 2.6, F[0].span * 0.45, 0.14, 1.5, 0.75, '#7d838a'));
+      for (const k of [1, 2, 3]) windowRow(F[k], base + 0.9, 3, 1.7, 1.3);
+      if (l.h >= 10) {
+        const [px, pz] = at(l.w * 0.15, -l.d * 0.12);
+        extras.push({ x: px, y: top + 0.5, z: pz, sx: 4.2, sy: 1.5, sz: 3.2, ry, color: '#8a9097' });
+      }
+    } else {
+      // school, town hall, station, hut: rows of windows on every floor and a door to the street
+      const floors = Math.max(1, Math.round(l.h / 3.4));
+      const fh = l.h / floors;
+      for (let f = 0; f < floors; f++) for (let k = 0; k < 4; k++) windowRow(F[k], base + f * fh + fh * 0.3, Math.max(1, Math.floor((F[k].span - 1.5) / 3.2)), 1.3, Math.min(1.5, fh * 0.45), k === 0 && f === 0);
+      const civic = l.kind === 'civic';
+      extras.push(onWall(F[0], 0, base, civic ? 2 : 1.3, civic ? 2.8 : 2.2, 0.12, 0.02, DOORS[hsh % DOORS.length]), onWall(F[0], 0, base - 0.05, civic ? 3 : 1.9, 0.2, 0.9, 0.45, STONE));
+      if (civic) {
+        const sp = F[0].span;
+        for (const u of [-0.42, -0.15, 0.15, 0.42]) extras.push(onWall(F[0], u * sp, base, 0.55, l.h * 0.7, 0.55, 1.0, TRIM));
+        extras.push(onWall(F[0], 0, base + l.h * 0.7, sp * 0.95, 0.55, 1.9, 0.8, TRIM), onWall(F[0], 0, l.y - 0.2, sp * 0.95, 0.42, 2.4, 1.1, STONE));
+      }
     }
   }
   add(instanced(GEO.box, whiteMat, slabs));
   add(instanced(GEO.box, whiteMat, bodies, true));
-  add(instanced(GEO.hip, whiteMat, roofs.filter((r) => !r.flat), true));
-  add(instanced(GEO.box, whiteMat, roofs.filter((r) => r.flat)));
-  add(instanced(GEO.box, whiteMat, extras));
+  add(instanced(GEO.hip, whiteMat, hips, true));
+  add(instanced(GEO.prism, whiteMat, gables, true));
+  add(instanced(GEO.box, whiteMat, flats));
+
+  // piers: a deck on piles, kerbs along its edges, a lamp at the end and a sign where it leaves the land
   for (const p of content.piers) {
     const a = { x: p.a.x - content.x0, z: p.a.z - content.z0 };
     const b = { x: p.b.x - content.x0, z: p.b.z - content.z0 };
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const m = new THREE.Mesh(GEO.box, mat('#9a7350'));
-    m.position.set((a.x + b.x) / 2, 1.0, (a.z + b.z) / 2);
-    m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-    m.scale.set(4.6, 0.4, len);
-    group.add(m);
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const ux = (b.x - a.x) / len;
+    const uz = (b.z - a.z) / len;
+    const yaw = Math.atan2(ux, uz);
+    const L = len + 3;
+    const at = (s, side) => [a.x + ux * s + uz * side, a.z + uz * s - ux * side];
+    const [mx, mz] = at(L / 2, 0);
+    extras.push({ x: mx, y: 1.12, z: mz, sx: 4.6, sy: 0.3, sz: L, ry: yaw, color: '#9a7350' });
+    for (const side of [-1, 1]) {
+      const [kx, kz] = at(L / 2, side * 2.2);
+      extras.push({ x: kx, y: 1.42, z: kz, sx: 0.2, sy: 0.14, sz: L, ry: yaw, color: '#7d5a3c' });
+      for (let s = 1.5; s < L; s += 6.5) {
+        const [px, pz] = at(s, side * 2.2);
+        extras.push({ x: px, y: -4, z: pz, sx: 0.38, sy: 5.75, sz: 0.38, ry: yaw, color: '#5f4630' });
+      }
+    }
+    const [lx, lz] = at(L - 1.2, 1.9);
+    lamp(lx, 1.42, lz, Math.atan2(-uz, ux));
+    const [sx, sz] = at(-1.5, 3.4);
+    const g = Math.max(world.height(sx + content.x0, sz + content.z0), 0.2);
+    extras.push({ x: sx, y: g, z: sz, sx: 0.14, sy: 2.5, sz: 0.14, color: IRON }, { x: sx, y: g + 1.7, z: sz, sx: 1.6, sy: 0.8, sz: 0.1, ry: yaw, color: '#2f6fb0' }, { x: sx, y: g + 2.0, z: sz, sx: 1.2, sy: 0.16, sz: 0.14, ry: yaw, color: TRIM });
   }
-  const trees = content.trees.filter((_, k) => ((k * 7919) % 100) / 100 < treeShare);
-  add(instanced(treeGeo, mat(COLORS.leaf[2]), trees.filter((t) => t.v === 1).map((t) => ({ x: t.x - content.x0, y: t.y, z: t.z - content.z0, sx: 4.2 * t.s, sy: 9 * t.s, sz: 4.2 * t.s })), true));
-  add(instanced(roundGeo, mat(COLORS.leaf[0]), trees.filter((t) => t.v === 0).map((t) => ({ x: t.x - content.x0, y: t.y, z: t.z - content.z0, sx: 5.4 * t.s, sy: 6 * t.s, sz: 5.4 * t.s })), true));
+  add(instanced(GEO.box, whiteMat, extras));
+  add(instanced(GEO.box, NIGHT.window, glass));
+  add(instanced(GEO.box, NIGHT.lamp, lampHeads));
+
+  // trees: the form depends on the latitude, every one has a trunk and stands on the ground
+  const lat = toLatLon(content.x0, content.z0 + CHUNK / 2).lat;
+  const forms = {};
+  const plant = (t) => {
+    const pick = (Math.floor(t.x * 3) * 7 + Math.floor(t.z * 3) * 13) >>> 0;
+    const form = treeForm(lat, t.v, pick);
+    const T = TREE[form];
+    (forms[form] ??= []).push({ x: t.x - content.x0, y: t.y, z: t.z - content.z0, sx: T.w * t.s, sy: T.h * t.s, sz: T.w * t.s, ry: pick % 6, color: TREE_TINTS[pick % TREE_TINTS.length] });
+  };
+  content.trees.forEach((t, k) => {
+    if (((k * 7919) % 100) / 100 < treeShare) plant(t);
+  });
+  planted.forEach(plant);
+  for (const form of Object.keys(forms)) add(instanced(TREE[form].geo, treeMat, forms[form], true));
   return group;
 }
 
 function disposeGroup(g) {
   g.traverse((o) => {
-    if (o.geometry && o.geometry !== GEO.box && o.geometry !== GEO.hip && o.geometry !== treeGeo && o.geometry !== roundGeo) o.geometry.dispose();
+    if (o.geometry && !SHARED.has(o.geometry)) o.geometry.dispose();
     if (o.isInstancedMesh) o.dispose();
   });
 }
@@ -389,114 +575,6 @@ function FarRoads({ world, viewRef, originRef }) {
   return <lineSegments ref={ref} material={material} frustumCulled={false} />;
 }
 
-const MAXP = 900;
-const MAXV = 160;
-const MAXA = 260;
-const SKIN = ['#2f6fb0', '#5a4fa3', '#e0a020', '#8a6b5c', '#3c9a6b', '#e0562d', '#2f9aa0'];
-const CARS = ['#c0392b', '#2e86de', '#f5f5f0', '#27ae60', '#8e44ad', '#f39c12', '#34495e', '#d35400'];
-const HERD = { deer: ['#8b5a2b', 1], rabbit: ['#b9a48a', 0.4], goat: ['#e9e2d0', 0.75], gull: ['#f4f4f0', 0.45] };
-
-/** People, vehicles, boats and wildlife near the viewpoint, straight from the simulation each frame. */
-function Agents({ world, simRef, viewRef, originRef, nearRef, selectedId }) {
-  const people = useRef();
-  const cars = useRef();
-  const cabs = useRef();
-  const animals = useRef();
-  const ring = useRef();
-  const bodyMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true }), []);
-  useFrame(({ clock }) => {
-    const sim = simRef.current;
-    const v = viewRef.current;
-    const o = originRef.current;
-    const near = sim.nearby(v.x, v.z, Math.max(900, Math.min(2600, v.dist * 2.2)), nearRef.current);
-    const time = clock.elapsedTime;
-    let sel = null;
-    let n = 0;
-    for (const p of near.people) {
-      if (n >= MAXP) break;
-      const y = Math.max(world.height(p.x, p.z), 0.6);
-      tmpO.position.set(dx(o.x, p.x), y + (p.moving ? Math.abs(Math.sin(time * 9 + p.x)) * 0.12 : 0), p.z - o.z);
-      tmpO.rotation.set(0, p.heading, 0);
-      tmpO.scale.set(1, 1, 1);
-      tmpO.updateMatrix();
-      people.current.setMatrixAt(n, tmpO.matrix);
-      people.current.setColorAt(n, tmpC.set(SKIN[p.color % SKIN.length]));
-      if (p.id === selectedId) sel = { x: p.x, y, z: p.z, r: 1.4 };
-      p.y = y;
-      n++;
-    }
-    people.current.count = n;
-    people.current.instanceMatrix.needsUpdate = true;
-    if (people.current.instanceColor) people.current.instanceColor.needsUpdate = true;
-    n = 0;
-    for (const c of [...near.vehicles, ...near.boats]) {
-      if (n >= MAXV) break;
-      const boat = c.kind === 'boat';
-      const lane = boat ? 0 : 2;
-      const x = c.x + Math.cos(c.heading) * lane;
-      const z = c.z - Math.sin(c.heading) * lane;
-      const y = boat ? 0.3 + Math.sin(time * 1.4 + n) * 0.2 : Math.max(c.y ?? -99, world.height(x, z)) + 0.2;
-      const s = boat ? [3.4, 1.6, 10] : c.kind === 'van' ? [2.2, 2.3, 5.6] : [1.9, 1.25, 4.2];
-      tmpO.position.set(dx(o.x, x), y, z - o.z);
-      tmpO.rotation.set(0, c.heading, 0);
-      tmpO.scale.set(s[0], s[1], s[2]);
-      tmpO.updateMatrix();
-      cars.current.setMatrixAt(n, tmpO.matrix);
-      cars.current.setColorAt(n, tmpC.set(c.kind === 'car' ? CARS[c.color % CARS.length] : c.color));
-      tmpO.position.y = y + s[1];
-      tmpO.scale.set(s[0] * 0.92, s[1] * 0.5, s[2] * (c.kind === 'van' ? 0.3 : 0.5));
-      tmpO.updateMatrix();
-      cabs.current.setMatrixAt(n, tmpO.matrix);
-      if (c.id === selectedId) sel = { x, y, z, r: 4.5 };
-      c.y = y;
-      c.px = x;
-      c.pz = z;
-      n++;
-    }
-    cars.current.count = cabs.current.count = n;
-    cars.current.instanceMatrix.needsUpdate = cabs.current.instanceMatrix.needsUpdate = true;
-    if (cars.current.instanceColor) cars.current.instanceColor.needsUpdate = true;
-    n = 0;
-    for (const h of near.herds) {
-      const [color, size] = HERD[h.species];
-      const y0 = Math.max(world.height(h.x, h.z), 0.3);
-      h.y = y0;
-      for (let m = 0; m < h.size && n < MAXA; m++) {
-        const a = m * 2.4;
-        const r = m ? 2 + (m % 3) * 1.6 : 0;
-        const x = h.x + Math.cos(a) * r * (size + 0.6) + (h.moving ? 0 : Math.sin(time * 0.3 + m) * 0.5);
-        const z = h.z + Math.sin(a) * r * (size + 0.6);
-        const fly = h.species === 'gull' && h.moving;
-        tmpO.position.set(dx(o.x, x), Math.max(world.height(x, z), 0.3) + (fly ? 8 + Math.sin(time * 2 + m) : 0), z - o.z);
-        tmpO.rotation.set(0, h.heading + m, 0);
-        tmpO.scale.set(0.7 * size, 0.95 * size, 1.5 * size);
-        tmpO.updateMatrix();
-        animals.current.setMatrixAt(n, tmpO.matrix);
-        animals.current.setColorAt(n, tmpC.set(color));
-        n++;
-      }
-      if (h.id === selectedId) sel = { x: h.x, y: y0, z: h.z, r: 7 };
-    }
-    animals.current.count = n;
-    animals.current.instanceMatrix.needsUpdate = true;
-    if (animals.current.instanceColor) animals.current.instanceColor.needsUpdate = true;
-    ring.current.visible = !!sel;
-    if (sel) {
-      ring.current.position.set(dx(o.x, sel.x), sel.y + 0.25, sel.z - o.z);
-      ring.current.scale.set(sel.r, 1, sel.r);
-    }
-  });
-  return (
-    <group>
-      <instancedMesh ref={people} args={[GEO.body, bodyMat, MAXP]} frustumCulled={false} castShadow />
-      <instancedMesh ref={cars} args={[GEO.box, bodyMat, MAXV]} frustumCulled={false} castShadow />
-      <instancedMesh ref={cabs} args={[GEO.box, mat('#2b3640', { roughness: 0.3 }), MAXV]} frustumCulled={false} />
-      <instancedMesh ref={animals} args={[GEO.box, bodyMat, MAXA]} frustumCulled={false} castShadow />
-      <mesh ref={ring} geometry={GEO.ring} material={mat('#ffd23f', { emissive: '#ffd23f', emissiveIntensity: 0.9 })} visible={false} />
-    </group>
-  );
-}
-
 /** Sea, drifting weather cells and rain where it is raining. */
 function Sky({ simRef, viewRef, originRef }) {
   const sea = useRef();
@@ -636,6 +714,12 @@ function Rig({ world, simRef, viewRef, originRef, apiRef, follow, street, sensit
   rm.current = reducedMotion;
   const followRef = useRef(follow);
   followRef.current = follow;
+  // choosing to follow something ends any flight still in progress: the camera goes to it now
+  useEffect(() => {
+    if (!follow || !anim.current) return;
+    anim.current.resolve(false);
+    anim.current = null;
+  }, [follow]);
   const MAXD = 30000;
 
   const place = (x, z, dist, az = 0, polar = 0.95) => {
@@ -844,7 +928,8 @@ function Rig({ world, simRef, viewRef, originRef, apiRef, follow, street, sensit
       const fwd = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0) + cmd;
       const turn = (K.has('a') || K.has('arrowleft') || K.has('q') ? 1 : 0) - (K.has('d') || K.has('arrowright') || K.has('e') ? 1 : 0);
       s.yaw += turn * dt * 1.9;
-      let step = Math.sign(fwd) * (K.has('shift') ? 40 : 16) * dt;
+      // walking covers real elapsed time even when frames are slow (up to half a second), so a weak machine is not also a slow walker
+      let step = Math.sign(fwd) * (K.has('shift') ? 40 : 16) * Math.min(rawDt, 0.5);
       let guard = 0;
       while (Math.abs(step) > 1e-4 && guard++ < 8) {
         if (!s.b) {
@@ -1047,10 +1132,11 @@ function Picker({ world, originRef, nearRef, onPickAgent, onGround, tapRef }) {
       // tapRef is written by the page itself, so it is current even before this canvas has re-rendered
       const { onPickAgent, onGround } = tapRef?.current ?? cb.current;
       if (onPickAgent) {
-        for (const p of near.people) consider(p, 'resident', p.x, p.y ?? 0, p.z, 22);
+        for (const p of near.people) consider(p, 'resident', p.px ?? p.x, p.y ?? 0, p.pz ?? p.z, 22);
         for (const c of near.vehicles) consider(c, c.kind === 'car' ? 'resident' : 'vehicle', c.px ?? c.x, c.y ?? 0, c.pz ?? c.z, 26);
         for (const b of near.boats) consider(b, 'vehicle', b.x, 0.5, b.z, 30);
         for (const h of near.herds) consider(h, 'herd', h.x, h.y ?? 0, h.z, 30);
+        for (const t of near.trains ?? []) for (const c of t.cars) consider(t, 'train', c.x, c.y + 2.5, c.z, 44);
       }
       if (best) {
         onPickAgent(best.kind, best.a);
@@ -1078,7 +1164,25 @@ function Picker({ world, originRef, nearRef, onPickAgent, onGround, tapRef }) {
   return null;
 }
 
-function Labels({ world, viewRef, originRef, version, show, selected, marks }) {
+/** The name over the selected agent, kept on the figure as it is drawn (on the verge, in its lane) every frame. */
+function SelectedTag({ selected, selRef, originRef }) {
+  const g = useRef();
+  useFrame(() => {
+    const o = originRef.current;
+    const s = selRef.current?.id === selected.id ? selRef.current : selected;
+    g.current?.position.set(dx(o.x, s.x), (s.y ?? 0) + 4.5, s.z - o.z);
+  });
+  const o = originRef.current;
+  return (
+    <group ref={g} position={[dx(o.x, selected.x), (selected.y ?? 0) + 4.5, selected.z - o.z]}>
+      <Html center zIndexRange={[4, 3]} style={{ pointerEvents: 'none' }}>
+        <div className="tag tag-person">{selected.name}</div>
+      </Html>
+    </group>
+  );
+}
+
+function Labels({ world, viewRef, originRef, version, show, selected, selRef, marks }) {
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setTick((n) => n + 1), 500);
@@ -1109,11 +1213,7 @@ function Labels({ world, viewRef, originRef, version, show, selected, marks }) {
           <Html position={[0, 24, 0]} center style={{ pointerEvents: 'none' }}><div className="tag">{m.name}</div></Html>
         </group>
       ))}
-      {selected && (
-        <Html position={[dx(o.x, selected.x), (selected.y ?? 0) + 4.5, selected.z - o.z]} center zIndexRange={[4, 3]} style={{ pointerEvents: 'none' }}>
-          <div className="tag tag-person">{selected.name}</div>
-        </Html>
-      )}
+      {selected && <SelectedTag selected={selected} selRef={selRef} originRef={originRef} />}
     </group>
   );
 }
@@ -1135,10 +1235,11 @@ function Stats({ statsRef }) {
 
 export function WorldScene({
   world, simRef, store, viewRef, originRef, apiRef, statsRef, nearRef, quality = 'medium', detailRadius, chunkFade = true, sensitivity = 1, reducedMotion = false, initial, follow = null, street = false,
-  showLabels = true, selected = null, marks = null, draft = null, onUserInput, onZoomOutLimit, onStreetExit, onPickAgent, onGround, tapRef, bearingRef,
+  showLabels = true, showRail = true, selected = null, marks = null, draft = null, onUserInput, onZoomOutLimit, onStreetExit, onPickAgent, onGround, tapRef, bearingRef,
 }) {
   const q = QUALITY[quality] ?? QUALITY.medium;
   const [originVersion, setOriginVersion] = useState(0);
+  const selRef = useRef(null); // where the selected agent is actually drawn this frame
   // the existing day/night rig, fed with local solar time and the weather where you are looking
   const lightSim = useRef(null);
   lightSim.current ??= {
@@ -1156,9 +1257,10 @@ export function WorldScene({
       <Stats statsRef={statsRef} />
       <Streamer world={world} store={store} viewRef={viewRef} originRef={originRef} quality={quality} detailRadius={detailRadius} chunkFade={chunkFade} statsRef={statsRef} />
       <FarRoads world={world} viewRef={viewRef} originRef={originRef} />
+      <Rail world={world} simRef={simRef} viewRef={viewRef} originRef={originRef} show={showRail} showLabels={showLabels && !street} />
       <Sky simRef={simRef} viewRef={viewRef} originRef={originRef} />
-      <Agents world={world} simRef={simRef} viewRef={viewRef} originRef={originRef} nearRef={nearRef} selectedId={selected?.id ?? null} />
-      <Labels world={world} viewRef={viewRef} originRef={originRef} version={originVersion} show={showLabels && !street} selected={selected} marks={marks} />
+      <Agents world={world} simRef={simRef} viewRef={viewRef} originRef={originRef} nearRef={nearRef} selectedId={selected?.id ?? null} selRef={selRef} reducedMotion={reducedMotion} />
+      <Labels world={world} viewRef={viewRef} originRef={originRef} version={originVersion} show={showLabels && !street} selected={selected} selRef={selRef} marks={marks} />
       {draft && draft.length > 0 && (
         <group>
           {draft.length > 1 && <Line points={draft.map((p) => [dx(o.x, p.x), Math.max(world.height(p.x, p.z), 0) + 2, p.z - o.z])} color="#ff4fa3" lineWidth={5} depthTest={false} renderOrder={9} />}

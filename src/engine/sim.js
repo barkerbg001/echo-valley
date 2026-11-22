@@ -257,7 +257,7 @@ export class Simulation {
         }
       }
       const trails = [...new Set(ids.map((id) => this.graph.edges[id].label))].join(' and ');
-      this.log(`🌋 ${name} is erupting! ${trails} closed within ${HAZARD_RADIUS} m of the crater.${onTrail ? ` ${onTrail} hiker${onTrail === 1 ? '' : 's'} turned back.` : ''}`, { kind: 'volcano', status: 'active' });
+      this.log(`${name} is erupting! ${trails} closed within ${HAZARD_RADIUS} m of the crater.${onTrail ? ` ${onTrail} hiker${onTrail === 1 ? '' : 's'} turned back.` : ''}`, { kind: 'volcano', status: 'active' });
       this.graphChanged();
     } else {
       if (last === 'active' && this.hazards.size) {
@@ -981,13 +981,13 @@ export class Simulation {
   triggerStorm(targetId = 'n1') {
     const lm = this.landmark(targetId) ?? this.landmark('n1') ?? this.world.landmarks?.[1] ?? { x: 0, z: 0, name: this.world.names?.city ?? 'the map' };
     const cell = this.weather.forceStorm({ x: lm.x, z: lm.z }, this.t, `Storm over ${lm.name}`);
-    this.log(`⛈ A storm is sweeping in over ${lm.name}.`, { kind: 'weather', cellId: cell.id });
+    this.log(`A storm is sweeping in over ${lm.name}.`, { kind: 'weather', cellId: cell.id });
     return cell;
   }
 
   clearWeather() {
     this.weather.clear(this.t, 6);
-    this.log('☀ Skies cleared across the region.', { kind: 'weather' });
+    this.log('Skies cleared across the region.', { kind: 'weather' });
   }
 
   triggerEruption(opts = {}) {

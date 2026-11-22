@@ -5,7 +5,9 @@
 //   node scripts/generate-world.mjs --seed maple-green-421 --out ./world-output --at 12.5,-40.25 --detail 2 --radius 1
 //   node scripts/generate-world.mjs --seed maple-green-421 --out ./world-output --place Elihaven --detail 2
 //
-// Writes manifest.json (global geography, settlements, roads, rivers), map.bmp (the whole chart),
+//   node scripts/generate-world.mjs --seed uniseed-prime --out ./world-output --place "Eleport Station"
+//
+// Writes manifest.json (global geography, settlements, roads, rivers, the railway), map.bmp (the whole chart),
 // and — with --at / --place — area-<lat>_<lon>-d<detail>.json plus area-….bmp for that location.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -89,12 +91,13 @@ export function run(argv) {
   };
   for (const rv of manifest.rivers) for (const p of rv.pts) dot(p.x, p.z, [70, 150, 200]);
   for (const rd of world.roads) for (const p of rd.pts) dot(p.x, p.z, rd.edited ? [230, 30, 120] : [70, 60, 55]);
+  for (const p of world.rail?.line.pts ?? []) dot(p.x, p.z, [150, 20, 20]);
   for (const s of manifest.settlements) dot(s.x, s.z, s.remote ? [250, 250, 250] : s.kind === 'city' ? [220, 40, 40] : [240, 130, 40], s.kind === 'city' ? 2 : s.remote ? 0 : 1);
   fs.writeFileSync(path.join(o.out, 'map.bmp'), bmp(G, G, (x, y) => img.subarray((y * G + x) * 3, (y * G + x) * 3 + 3)));
-  const report = { seed: manifest.seed, generator: GENERATOR_VERSION, out: path.resolve(o.out), files: ['manifest.json', 'map.bmp'], summary: json.summary, ms: 0 };
+  const report = { seed: manifest.seed, generator: GENERATOR_VERSION, out: path.resolve(o.out), files: ['manifest.json', 'map.bmp'], summary: json.summary, rail: json.summary.rail ? `${json.summary.rail.name}: ${json.summary.rail.stations.join(' – ')}, ${json.summary.rail.km} km, ${json.summary.rail.bridges} bridges, ${json.summary.rail.crossings} level crossings` : 'no railway on this seed', ms: 0 };
   let at = o.at ? fromLatLon(o.at[0], o.at[1]) : null;
   if (o.place) {
-    const s = manifest.settlements.find((q) => q.name.toLowerCase() === o.place.toLowerCase() || q.id === o.place);
+    const s = manifest.settlements.find((q) => q.name.toLowerCase() === o.place.toLowerCase() || q.id === o.place) ?? manifest.rail?.stations.find((q) => q.name.toLowerCase() === o.place.toLowerCase() || q.id === o.place);
     if (!s) throw new Error(`No place called "${o.place}" on seed "${manifest.seed}"`);
     at = { x: s.x, z: s.z };
   }

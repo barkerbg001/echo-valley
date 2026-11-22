@@ -6,18 +6,19 @@ import { searchPlaces } from '../engine/places.js';
 import { formatDistance, formatLatLon, formatElevation } from '../engine/geo.js';
 import { ROUTE_COLORS, ACTIVITY_COLORS, WEATHER_COLORS } from '../scene/region/Layers.jsx';
 import { RELIEF_LEGEND } from '../scene/region/RegionStatic.jsx';
+import { Icon } from './icons.jsx';
 
-const TYPE_ICON = { region: '🌍', city: '🏙', neighbourhood: '🏘', landmark: '⛰', place: '🏬', marker: '📍' };
+const TYPE_ICON = { region: 'planet', city: 'office', neighbourhood: 'home', landmark: 'peak', place: 'shop', marker: 'placemark', station: 'train' };
 
 function ResultRow({ entry, onGo, fav, onFav, testid, onRemove }) {
   return (
     <li className="result">
       <button className="person place-btn" onClick={() => onGo(entry)} data-testid={testid}>
-        <span className="name"><span aria-hidden="true">{TYPE_ICON[entry.type] ?? '•'}</span> {entry.name}</span>
+        <span className="name"><Icon name={TYPE_ICON[entry.type] ?? 'placemark'} /> {entry.name}</span>
         <span className="detail">{entry.typeLabel}{entry.type !== 'region' && entry.regionName ? ` · ${entry.regionName}` : ''}</span>
       </button>
-      {onFav && <button className={`icon-btn star ${fav ? 'on' : ''}`} onClick={() => onFav(entry)} aria-label={fav ? `Remove ${entry.name} from favourites` : `Save ${entry.name} as a favourite`} aria-pressed={fav}>{fav ? '★' : '☆'}</button>}
-      {onRemove && <button className="icon-btn" onClick={() => onRemove(entry)} aria-label={`Delete placemark ${entry.name}`}>🗑</button>}
+      {onFav && <button className={`icon-btn star ${fav ? 'on' : ''}`} onClick={() => onFav(entry)} aria-label={fav ? `Remove ${entry.name} from favourites` : `Save ${entry.name} as a favourite`} aria-pressed={fav}><Icon name="star" className={fav ? 'filled' : ''} /></button>}
+      {onRemove && <button className="icon-btn" onClick={() => onRemove(entry)} aria-label={`Delete placemark ${entry.name}`}><Icon name="trash" /></button>}
     </li>
   );
 }
@@ -55,7 +56,7 @@ export function SearchPanel({ entries, indexing, favourites, recents, currentReg
       ) : (
         <>
           {world && <MiniMap world={world} status={status} focus={focus} onJump={(l) => onGo({ key: 'map', name: 'Map point', type: 'point', regionId: currentRegionId, x: l.x, z: l.z, zoom: l.zoom, transient: true })} closures={closures} />}
-          {world && <button className="btn wide" onClick={() => onGo({ key: 'whole', name: 'Whole region', type: 'point', regionId: currentRegionId, whole: true, transient: true })} data-testid="place-region">🗺 Whole region</button>}
+          {world && <button className="btn wide" onClick={() => onGo({ key: 'whole', name: 'Whole region', type: 'point', regionId: currentRegionId, whole: true, transient: true })} data-testid="place-region"><Icon name="map" /> Whole region</button>}
           {favourites.length > 0 && <><h3>Favourites</h3><ul className="people" data-testid="favourites">{favourites.map((e) => <ResultRow key={e.key} entry={e} onGo={onGo} fav onFav={onFav} />)}</ul></>}
           {recents.length > 0 && <><h3>Recent</h3><ul className="people" data-testid="recents">{recents.slice(0, 5).map((e) => <ResultRow key={e.key} entry={e} onGo={onGo} fav={favKeys.has(e.key)} onFav={onFav} />)}</ul></>}
           {featured?.length > 0 && <><h3>Worth a visit</h3><ul className="people" data-testid="featured">{featured.map((e) => <ResultRow key={e.key} entry={e} onGo={onGo} fav={favKeys.has(e.key)} onFav={onFav} testid={`featured-${e.key}`} />)}</ul></>}
@@ -67,7 +68,7 @@ export function SearchPanel({ entries, indexing, favourites, recents, currentReg
           )))}
           <h3>Your placemarks</h3>
           {marks.length ? <ul className="people" data-testid="placemark-list">{marks.map((e) => <ResultRow key={e.key} entry={e} onGo={onGo} fav={favKeys.has(e.key)} onFav={onFav} onRemove={onRemoveMarker} />)}</ul> : <p className="muted">None yet.</p>}
-          <button className="btn wide" onClick={onAddPlacemark} data-testid="add-placemark">📍 Add a placemark…</button>
+          <button className="btn wide" onClick={onAddPlacemark} data-testid="add-placemark"><Icon name="placemark" /> Add a placemark…</button>
           {indexing && <p className="muted">Charting the other regions…</p>}
         </>
       )}
@@ -151,7 +152,7 @@ export function MeasurePanel({ view, measure, hover, geoOf, onUndo, onClear, onS
       <div className="btn-row">
         <button className="btn" onClick={onUndo} disabled={!measure.points.length}>Undo point</button>
         <button className="btn" onClick={onClear} disabled={!measure.points.length}>Clear</button>
-        {view !== 'orbit' && <button className="btn primary" onClick={onSaveMark} disabled={!last} data-testid="ruler-save-mark">📍 Save last point</button>}
+        {view !== 'orbit' && <button className="btn primary" onClick={onSaveMark} disabled={!last} data-testid="ruler-save-mark"><Icon name="placemark" /> Save last point</button>}
       </div>
       <p className="muted">
         {view === 'orbit'
@@ -170,10 +171,10 @@ export function ToursPanel({ tours, draft, playing, canAddStop, onPlay, onStop, 
         {tours.map((t) => (
           <li key={t.id} className="result">
             <button className="person place-btn" onClick={() => (playing?.id === t.id ? onStop() : onPlay(t))} data-testid={`tour-${t.id}`}>
-              <span className="name">{playing?.id === t.id ? '■' : '▶'} {t.name}</span>
+              <span className="name"><Icon name={playing?.id === t.id ? 'stop' : 'play'} /> {t.name}</span>
               <span className="detail">{t.stops.length} stops{t.builtin ? ' · included' : ' · yours'}</span>
             </button>
-            {!t.builtin && <button className="icon-btn" onClick={() => onDelete(t)} aria-label={`Delete tour ${t.name}`}>🗑</button>}
+            {!t.builtin && <button className="icon-btn" onClick={() => onDelete(t)} aria-label={`Delete tour ${t.name}`}><Icon name="trash" /></button>}
           </li>
         ))}
       </ul>
@@ -182,14 +183,14 @@ export function ToursPanel({ tours, draft, playing, canAddStop, onPlay, onStop, 
         {draft.map((s, k) => (
           <li key={k}>
             <input value={s.label} onChange={(e) => onRenameStop(k, e.target.value)} aria-label={`Name of stop ${k + 1}`} maxLength={50} />
-            <button className="icon-btn" onClick={() => onMoveStop(k, -1)} disabled={k === 0} aria-label={`Move stop ${k + 1} earlier`}>↑</button>
-            <button className="icon-btn" onClick={() => onMoveStop(k, 1)} disabled={k === draft.length - 1} aria-label={`Move stop ${k + 1} later`}>↓</button>
-            <button className="icon-btn" onClick={() => onRemoveStop(k)} aria-label={`Remove stop ${k + 1}`}>✕</button>
+            <button className="icon-btn" onClick={() => onMoveStop(k, -1)} disabled={k === 0} aria-label={`Move stop ${k + 1} earlier`}><Icon name="up" /></button>
+            <button className="icon-btn" onClick={() => onMoveStop(k, 1)} disabled={k === draft.length - 1} aria-label={`Move stop ${k + 1} later`}><Icon name="down" /></button>
+            <button className="icon-btn" onClick={() => onRemoveStop(k)} aria-label={`Remove stop ${k + 1}`}><Icon name="close" /></button>
           </li>
         ))}
       </ol>
       {!draft.length && <p className="muted">Fly somewhere you like, then add the view as a stop. Stops play back in order.</p>}
-      <button className="btn wide" onClick={onAddStop} disabled={!canAddStop} data-testid="tour-add-stop">＋ Add this view as a stop</button>
+      <button className="btn wide" onClick={onAddStop} disabled={!canAddStop} data-testid="tour-add-stop"><Icon name="plus" /> Add this view as a stop</button>
       {draft.length > 0 && (
         <form className="seed-form" onSubmit={(e) => {
           e.preventDefault();
@@ -230,12 +231,12 @@ export function Compass({ bearingRef, onNorth, onZoom, onTilt, onRotate, onHelp,
         <span className="facing" ref={text} data-testid="compass-facing">N</span>
       </button>
       <div className="cam-btns">
-        <button className="btn icon" onClick={() => onZoom(0.6)} aria-label="Zoom in">＋</button>
-        <button className="btn icon" onClick={() => onZoom(1.6)} aria-label="Zoom out">－</button>
-        {onRotate && <button className="btn icon adv" onClick={() => onRotate(-30)} aria-label="Rotate left">⟲</button>}
-        {onRotate && <button className="btn icon adv" onClick={() => onRotate(30)} aria-label="Rotate right">⟳</button>}
-        {showTilt && <button className="btn icon adv" onClick={() => onTilt(-12)} aria-label="Tilt toward the horizon">◢</button>}
-        {showTilt && <button className="btn icon adv" onClick={() => onTilt(12)} aria-label="Tilt toward overhead">◣</button>}
+        <button className="btn icon" onClick={() => onZoom(0.6)} aria-label="Zoom in" title="Zoom in"><Icon name="plus" /></button>
+        <button className="btn icon" onClick={() => onZoom(1.6)} aria-label="Zoom out" title="Zoom out"><Icon name="minus" /></button>
+        {onRotate && <button className="btn icon adv" onClick={() => onRotate(-30)} aria-label="Rotate left" title="Rotate left"><Icon name="rotate-left" /></button>}
+        {onRotate && <button className="btn icon adv" onClick={() => onRotate(30)} aria-label="Rotate right" title="Rotate right"><Icon name="rotate-right" /></button>}
+        {showTilt && <button className="btn icon adv" onClick={() => onTilt(-12)} aria-label="Tilt toward the horizon" title="Tilt toward the horizon"><Icon name="chevron-down" /></button>}
+        {showTilt && <button className="btn icon adv" onClick={() => onTilt(12)} aria-label="Tilt toward overhead" title="Tilt toward overhead"><Icon name="chevron-up" /></button>}
         <button className="btn icon" onClick={onHelp} aria-label="Keyboard shortcuts" data-testid="help-btn">?</button>
       </div>
     </div>

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanelShell } from './Panels.jsx';
 import { formatClock } from '../engine/constants.js';
+import { Icon } from './icons.jsx';
 
 const BIOME_RGB = {
   0: [93, 146, 178], 1: [234, 217, 166], 2: [156, 196, 119], 3: [96, 140, 70], 4: [75, 66, 61], 5: [190, 182, 168], 6: [79, 156, 192], 7: [170, 185, 122], 8: [124, 112, 100],
 };
-const WX_ICON = { clear: '☀', overcast: '☁', rain: '🌧', storm: '⛈' };
-const VOLCANO_ICON = { quiet: '🌋 quiet', restless: '🌋 restless', active: '🌋 ERUPTING' };
+const VOLCANO_TEXT = { quiet: 'quiet', restless: 'restless', active: 'ERUPTING' };
 
 /** Small regional map: terrain, roads, districts, weather cells, volcano state, view marker. Click to fly. */
 export function MiniMap({ world, status, focus, onJump, compact, closures = null, placemarks = null, you = null }) {
@@ -140,15 +140,15 @@ export function StatusStrip({ status, local }) {
   return (
     <div className="status-strip" role="status" aria-live="off" data-testid="status-strip">
       <span className={`chip wx wx-${local?.state ?? 'clear'}`} title="Weather where you're looking" data-testid="local-weather">
-        {WX_ICON[local?.state ?? 'clear']} {local?.state ?? 'clear'}{local?.name ? ` · ${local.name}` : ''}
+        <Icon name={local?.state ?? 'clear'} /> {local?.state ?? 'clear'}{local?.name ? ` · ${local.name}` : ''}
       </span>
       {v && (
         <span className={`chip volcano volcano-${v.status}`} data-testid="volcano-status">
-          {v.dormant && v.status === 'quiet' ? '⛰ dormant' : VOLCANO_ICON[v.status]}{v.until && v.status !== 'quiet' ? ` until ${formatClock(v.until)}` : ''}
+          <Icon name={v.dormant && v.status === 'quiet' ? 'peak' : 'volcano'} /> {v.dormant && v.status === 'quiet' ? 'dormant' : VOLCANO_TEXT[v.status]}{v.until && v.status !== 'quiet' ? ` until ${formatClock(v.until)}` : ''}
         </span>
       )}
-      {status.hazards > 0 && <span className="chip warn">⚠ crater trails closed</span>}
-      {status.closures > 0 && <span className="chip">🚧 {status.closures} closed</span>}
+      {status.hazards > 0 && <span className="chip warn"><Icon name="warn" /> crater trails closed</span>}
+      {status.closures > 0 && <span className="chip"><Icon name="closure" /> {status.closures} closed</span>}
     </div>
   );
 }
@@ -163,7 +163,7 @@ export function PlacesPanel({ world, status, focus, onJump, onClose }) {
   return (
     <PanelShell title="Places" subtitle="Jump the camera anywhere in the region" onClose={onClose} labelledBy="places-title" className="places-panel">
       <MiniMap world={world} status={status} focus={focus} onJump={onJump} />
-      <button className="btn wide" onClick={() => onJump(world.landmarks[0])}>🗺 Whole region</button>
+      <button className="btn wide" onClick={() => onJump(world.landmarks[0])}><Icon name="map" /> Whole region</button>
       {groups.map(([title, list]) => (
         <div key={title}>
           <h3>{title}</h3>
@@ -202,16 +202,16 @@ export function SandboxPanel({ world, status, onStorm, onClear, onErupt, onHiker
         </select>
       </label>
       <div className="btn-row">
-        <button className="btn primary" onClick={() => onStorm(target)}>⛈ Send a storm</button>
-        <button className="btn" onClick={onClear}>☀ Clear skies</button>
+        <button className="btn primary" onClick={() => onStorm(target)}><Icon name="storm" /> Send a storm</button>
+        <button className="btn" onClick={onClear}><Icon name="clear" /> Clear skies</button>
       </div>
       <p className="muted">Storms drift with the wind. Rain sends people home from parks and beaches, cancels outings, slows traffic, sends animals to shelter and keeps boats in harbour.</p>
       {world.volcano ? (
         <>
           <h3>{world.volcano.name}</h3>
           <div className="btn-row">
-            <button className="btn danger" onClick={onErupt} disabled={status?.volcano?.status === 'active'}>🌋 Trigger eruption</button>
-            {world.places.lookout && <button className="btn" onClick={onHiker}>🥾 Send a hiker up</button>}
+            <button className="btn danger" onClick={onErupt} disabled={status?.volcano?.status === 'active'}><Icon name="volcano" /> Trigger eruption</button>
+            {world.places.lookout && <button className="btn" onClick={onHiker}><Icon name="trail" /> Send a hiker up</button>}
           </div>
           <p className="muted">An eruption closes trails within {Math.round(world.hazard.r)} m of the crater. Hikers turn back{world.places.lake ? ' or switch to the lake' : ''}, and wildlife moves away.{world.volcano.dormant ? ' This peak is dormant: it only erupts if you wake it.' : ''} Status now: <strong>{status?.volcano?.status}</strong>.</p>
         </>

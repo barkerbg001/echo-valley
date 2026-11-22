@@ -125,7 +125,9 @@ export function CameraRig({
       },
       project: (x, y, z) => {
         tmp.set(x, y, z).project(camera);
-        return { x: ((tmp.x + 1) / 2) * size.width, y: ((1 - tmp.y) / 2) * size.height, visible: tmp.z < 1 && Math.abs(tmp.x) <= 1 && Math.abs(tmp.y) <= 1 };
+        // page coordinates: the canvas no longer always starts at the window's corner
+        const r = gl.domElement.getBoundingClientRect();
+        return { x: r.left + ((tmp.x + 1) / 2) * r.width, y: r.top + ((1 - tmp.y) / 2) * r.height, visible: tmp.z < 1 && Math.abs(tmp.x) <= 1 && Math.abs(tmp.y) <= 1 };
       },
       target: () => (c() ? { x: c().target.x, y: c().target.y, z: c().target.z } : null),
       distance: () => (c() ? camera.position.distanceTo(c().target) : 0),

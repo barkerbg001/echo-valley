@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 
-const WX_ICON = { clear: '', overcast: '☁', rain: '🌧', storm: '⛈' };
+const WX_ICON = { clear: '', overcast: '· overcast', rain: '· rain', storm: '· storm' };
 const VOLCANO_TEXT = { quiet: 'quiet', restless: 'restless', active: 'ERUPTING' };
 
 /**

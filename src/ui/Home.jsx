@@ -9,9 +9,10 @@ import { TEMPLATES, MAP_SIZES } from '../engine/custommap.js';
 import { randomSeedString } from '../engine/rng.js';
 import { QUALITY, RENDER_DISTANCE, detailRadius, prefersReducedMotion } from '../persistence/settings.js';
 import { FILE_EXTENSION } from '../engine/mapfile.js';
+import { Icon, Logo } from './icons.jsx';
 
 const KIND_LABEL = { world: 'Planet', planet: 'Classic planet (four separate regions)', region: 'Region', map: 'Created map' };
-const KIND_ICON = { world: '🪐', planet: '🪐', region: '🏞', map: '🗺' };
+const KIND_ICON = { world: 'planet', planet: 'orbit', region: 'terrain', map: 'map' };
 
 function when(ts) {
   if (!ts) return 'Never played';
@@ -55,7 +56,7 @@ export function StartScreen({ webgl, settings, continueWorld, worldCount, draft,
       </div>
       <div className="home-menu">
         <header>
-          <span className="logo big" aria-hidden="true">✺</span>
+          <span className="logo big" aria-hidden="true"><Logo size="1.1em" /></span>
           <h1>Uniseed</h1>
           <p className="tagline">A seeded planet of living places — explore it, then build your own.</p>
         </header>
@@ -101,7 +102,7 @@ export function StartScreen({ webgl, settings, continueWorld, worldCount, draft,
 
 function Thumb({ world }) {
   if (world.thumbnail) return <img className="thumb" src={world.thumbnail} alt="" width="72" height="72" />;
-  return <span className={`thumb placeholder kind-${world.kind}`} aria-hidden="true">{KIND_ICON[world.kind]}</span>;
+  return <span className={`thumb placeholder kind-${world.kind}`} aria-hidden="true"><Icon name={KIND_ICON[world.kind]} size="2em" /></span>;
 }
 
 export function WorldsScreen({ worlds, webgl, message, onBack, onOpen, onEdit, onRename, onDuplicate, onExport, onDelete, onImportFile, onNewWorld }) {
@@ -111,10 +112,10 @@ export function WorldsScreen({ worlds, webgl, message, onBack, onOpen, onEdit, o
   return (
     <main className="library" data-testid="library">
       <header className="library-head">
-        <button className="btn" onClick={onBack} data-testid="library-back">← Start</button>
+        <button className="btn" onClick={onBack} data-testid="library-back"><Icon name="back" /> Start</button>
         <h1>My Worlds</h1>
         <div className="library-tools">
-          <button className="btn" onClick={() => file.current?.click()} data-testid="import-btn">⬆ Import a file…</button>
+          <button className="btn" onClick={() => file.current?.click()} data-testid="import-btn"><Icon name="import" /> Import a file…</button>
           <input ref={file} type="file" accept=".json,application/json" className="sr-only" data-testid="import-input" aria-label="Import a Uniseed file" onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) onImportFile(f);
@@ -261,7 +262,7 @@ export function CreateMapDialog({ maps, onCreate, onDuplicate, onImportFile, onC
               <span>Seed</span>
               <span className="seed-row">
                 <input value={seed} onChange={(e) => setSeed(e.target.value)} maxLength={60} autoComplete="off" spellCheck="false" data-testid="map-seed" />
-                <button type="button" className="btn" onClick={() => setSeed(randomSeedString())} aria-label="Random seed">🎲</button>
+                <button type="button" className="btn" onClick={() => setSeed(randomSeedString())} aria-label="Random seed"><Icon name="dice" /></button>
               </span>
             </label>
             <label className="field stack">
@@ -294,7 +295,7 @@ export function CreateMapDialog({ maps, onCreate, onDuplicate, onImportFile, onC
             <button className="btn" onClick={() => onDuplicate(source)} disabled={!source} data-testid="duplicate-go">Duplicate and edit</button>
           </div>
           <div className="row">
-            <button className="btn" onClick={() => file.current?.click()} data-testid="create-import">⬆ Import a Uniseed map file…</button>
+            <button className="btn" onClick={() => file.current?.click()} data-testid="create-import"><Icon name="import" /> Import a Uniseed map file…</button>
             <input ref={file} type="file" accept=".json,application/json" className="sr-only" aria-label="Import a Uniseed map file" data-testid="create-import-input" onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) onImportFile(f);

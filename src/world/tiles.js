@@ -5,6 +5,7 @@ import { W, CHUNK, CELLS, LEVEL, tileSize, tileId, dx, wrapX } from './chart.js'
 import { BIOME } from './manifest.js';
 import { nearSeg } from './world.js';
 import { hashString } from '../engine/rng.js';
+import { railPieces, PLATFORM_FLAT } from './rail.js';
 
 export const ROOT_LEVEL = 3;
 export const N = CELLS + 1;
@@ -48,14 +49,28 @@ function clip(pts, x0, z0, size, pad) {
 
 /**
  * Everything that lives in one finest-level chunk: road, river, street and trail pieces (with the
- * ids of the features they belong to, so neighbours can be matched), buildings, piers and trees.
+ * ids of the features they belong to, so neighbours can be matched), buildings, piers and trees,
+ * plus the railway: `rails` (cut exactly at the chunk's edges), `stations` and `crossings` (each
+ * owned by the one chunk that holds its point) — see rail.js for the shapes.
  */
 export function chunkContent(world, sim, i, j) {
   const x0 = (((i % (1 << LEVEL)) + (1 << LEVEL)) % (1 << LEVEL)) * CHUNK;
   const z0 = -W / 2 + j * CHUNK;
   const cx = x0 + CHUNK / 2;
   const cz = z0 + CHUNK / 2;
-  const out = { id: tileId(LEVEL, i, j), x0, z0, roads: [], rivers: [], streets: [], trails: [], lots: [], piers: [], trees: [] };
+  const out = { id: tileId(LEVEL, i, j), x0, z0, roads: [], rivers: [], streets: [], trails: [], lots: [], piers: [], trees: [], rails: railPieces(world, i, j), stations: [], crossings: [] };
+  const owns = (p) => {
+    const ox = dx(cx, p.x);
+    return ox >= -CHUNK / 2 && ox < CHUNK / 2 && p.z - cz >= -CHUNK / 2 && p.z - cz < CHUNK / 2;
+  };
+  const platforms = []; // stations close enough to keep trees off their platforms
+  if (world.rail) {
+    for (const st of world.rail.stations) {
+      if (Math.abs(dx(cx, st.x)) < CHUNK && Math.abs(st.z - cz) < CHUNK) platforms.push({ a: { x: cx + dx(cx, st.x) - Math.sin(st.heading) * st.length / 2, z: st.z - Math.cos(st.heading) * st.length / 2 }, b: { x: cx + dx(cx, st.x) + Math.sin(st.heading) * st.length / 2, z: st.z + Math.cos(st.heading) * st.length / 2 } });
+      if (owns(st)) out.stations.push({ ...st, x: cx + dx(cx, st.x), platform: { ...st.platform, x: cx + dx(cx, st.platform.x) }, entrance: { ...st.entrance, x: cx + dx(cx, st.entrance.x) } });
+    }
+    for (const c of world.rail.crossings) if (owns(c)) out.crossings.push({ ...c, x: cx + dx(cx, c.x) });
+  }
   const seen = new Set();
   for (const [bx, bz] of [[x0, z0], [x0 + CHUNK, z0], [x0, z0 + CHUNK], [x0 + CHUNK, z0 + CHUNK], [cx, cz]]) {
     const b = world.bucketAt(bx, bz);
@@ -83,6 +98,8 @@ export function chunkContent(world, sim, i, j) {
       }
       for (const l of plan.lots) if (near(l)) out.lots.push({ ...l, x: cx + dx(cx, l.x), y: world.heightNoRoads(l.x, l.z) });
       for (const tr of plan.trails) for (const piece of clip(tr.pts, x0, z0, CHUNK, 20)) out.trails.push({ id: tr.id, name: tr.name, from: piece.from, pts: piece.pts });
+      // the footpath from the street to the station platform is drawn like a trail
+      for (const fp of plan.footpaths) for (const piece of clip(fp.pts, x0, z0, CHUNK, 20)) out.trails.push({ id: fp.id, name: fp.name, from: piece.from, pts: piece.pts, kind: 'footpath', station: fp.station });
       if (plan.harbour && near(plan.harbour.a, 60)) out.piers.push({ id: `${site.id}:pier`, a: { x: cx + dx(cx, plan.harbour.a.x), z: plan.harbour.a.z }, b: { x: cx + dx(cx, plan.harbour.b.x), z: plan.harbour.b.z } });
     }
   }
@@ -99,6 +116,9 @@ export function chunkContent(world, sim, i, j) {
     const info = {};
     world.height(x, z, info);
     if ((info.road && info.roadDist < 11) || (info.river && info.riverDist < info.river.width)) continue;
+    // nothing grows on the trackbed or the platforms
+    if (info.rail && info.railDist < 12) continue;
+    if (platforms.some((pf) => nearSeg(cx + dx(cx, x), z, pf.a, pf.b).d < PLATFORM_FLAT + 6)) continue;
     if (s.site && out.lots.some((l) => Math.hypot(l.x - (cx + dx(cx, x)), l.z - z) < 11)) continue;
     if (s.site && out.streets.some((st) => nearSeg(cx + dx(cx, x), z, st.pts[0], st.pts[1]).d < 8)) continue;
     out.trees.push({ x: cx + dx(cx, x), z, y: s.elevation, s: 0.8 + ((hsh >>> 4) % 70) / 100, v: Math.abs(s.lat) > 50 || (hsh >>> 2) % 3 ? 1 : 0 });

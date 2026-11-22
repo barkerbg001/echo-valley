@@ -1,11 +1,12 @@
 // The authoritative world: base terrain plus every global feature (volcano cones, settlement
-// plateaus, graded roads, carved rivers) and the player's overlay edits. `height(x, z)` is a pure
+// plateaus, graded roads, carved rivers, the railway's trackbed) and the player's overlay edits. `height(x, z)` is a pure
 // function of the seed, the overlay and the coordinates — it never depends on which chunks have
 // been generated, or in what order.
 import { baseElevation, biomeOf, BIOME, GC, G } from './manifest.js';
 import { W, dx, wrapX, toVec } from './chart.js';
 import { fbm3 } from '../engine/planet.js';
 import { hashString } from '../engine/rng.js';
+import { attachRail, railGeometry, RAIL_HALF, RAIL_GRADE, PLATFORM, PLATFORM_FLAT } from './rail.js';
 
 const smooth = (t) => {
   const c = Math.max(0, Math.min(1, t));
@@ -44,7 +45,7 @@ export class World {
     this.plans = new Map();
     const bucket = (k) => {
       let b = this.index.get(k);
-      if (!b) this.index.set(k, (b = { roads: [], rivers: [], sites: [], cones: [] }));
+      if (!b) this.index.set(k, (b = { roads: [], rivers: [], sites: [], cones: [], rails: [] }));
       return b;
     };
     const cover = (x, z, pad, fn) => {
@@ -79,6 +80,19 @@ export class World {
     this.roads = [...this.m.roads, ...this.overlay.roads.map((r) => this.profileRoad(r))];
     this.roadById = Object.fromEntries(this.roads.map((r) => [r.id, r]));
     lines(this.roads, 'roads', ROAD_GRADE + 4);
+    // the railway (rail.js): its segments share the buckets; bridge spans leave the ground alone
+    this.rail = attachRail(this);
+    if (this.rail) {
+      const g = railGeometry(this.m.rail);
+      lines([this.rail], 'rails', RAIL_GRADE + 4);
+      for (const b of this.index.values()) for (const seg of b.rails) if (seg.flat === undefined) {
+        seg.bridge = !!g.bridge[seg.n - 1];
+        const s0 = g.cum[seg.n - 1];
+        const s1 = g.cum[seg.n];
+        // level ground under the whole platform, not just the track
+        seg.flat = this.rail.stations.some((st) => s1 > st.s - PLATFORM / 2 - 6 && s0 < st.s + PLATFORM / 2 + 6) ? PLATFORM_FLAT : RAIL_HALF + 1.5;
+      }
+    }
     this.version = (this.version ?? 0) + 1;
   }
 
@@ -136,6 +150,34 @@ export class World {
 
   /** The one terrain function. Metres above sea level at any chart coordinate. */
   height(x, z, info = null) {
+    let e = this.heightNoRail(x, z, info);
+    const b = this.rail ? this.bucketAt(x, z) : null;
+    if (!b || !b.rails.length) return e;
+    let best = null;
+    let bd = RAIL_GRADE;
+    let bt = 0;
+    for (const s of b.rails) {
+      const p = nearSeg(x, z, s.a, s.b);
+      if (p.d < bd) {
+        best = s;
+        bd = p.d;
+        bt = p.t;
+      }
+    }
+    if (!best) return e;
+    if (info) {
+      info.rail = best.f;
+      info.railDist = bd;
+      info.railBridge = best.bridge;
+    }
+    // the trackbed is the last word: graded to the rail profile after roads and rivers, so a river is
+    // never cut through an embankment — except under a bridge, where nothing is touched at all
+    if (!best.bridge) e += (best.a.y + (best.b.y - best.a.y) * bt - e) * (bd <= best.flat ? 1 : 1 - smooth((bd - best.flat) / (RAIL_GRADE - best.flat)));
+    return e;
+  }
+
+  /** The terrain as it would be with no railway: roads graded, rivers carved. Settlement plans are laid out on this. */
+  heightNoRail(x, z, info = null) {
     let e = this.heightNoRoads(x, z, info);
     const b = this.bucketAt(x, z);
     if (!b) return e;
@@ -196,7 +238,7 @@ export class World {
       if (biome === BIOME.grass && info.moist + n * 0.16 > 0.07) biome = BIOME.forest;
       else if (biome === BIOME.forest && info.moist + n * 0.16 < 0.07) biome = BIOME.grass;
     }
-    return { x: wrapX(x), z, elevation: e, biome, lat: info.lat, moist: info.moist, road: info.road ?? null, river: info.river ?? null, site: info.site ?? null, cone: info.cone ?? null };
+    return { x: wrapX(x), z, elevation: e, biome, lat: info.lat, moist: info.moist, road: info.road ?? null, rail: info.rail && info.railDist <= RAIL_HALF + 1.5 ? info.rail : null, river: info.river ?? null, site: info.site ?? null, cone: info.cone ?? null };
   }
 
   /** Nearest settlement to a point (optionally filtered). */

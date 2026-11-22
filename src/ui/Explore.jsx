@@ -16,6 +16,7 @@ import { commuteReport } from '../engine/mapcheck.js';
 import { Session } from '../app/session.js';
 import { prefersReducedMotion } from '../persistence/settings.js';
 import * as lib from '../persistence/library.js';
+import { Icon, Logo } from './icons.jsx';
 
 const AUTOSAVE_MS = 10000;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -826,7 +827,7 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
 
   const toolButton = (key, icon, label, on, onClick, testid) => (
     <button key={key} className={`btn tool ${on ? 'on' : ''}`} onClick={onClick} aria-pressed={on} data-testid={testid}>
-      <span aria-hidden="true">{icon}</span> {label}
+      <Icon name={icon} /> {label}
     </button>
   );
 
@@ -871,7 +872,7 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
 
       <header className="hud-top">
         <button className="brand" onClick={() => togglePanel('world')} aria-expanded={panel === 'world'} aria-label={`World menu: ${session.rec.name}`} data-testid="brand">
-          <span className="logo" aria-hidden="true">✺</span>
+          <span className="logo" aria-hidden="true"><Logo /></span>
           <span className="brand-text">
             <strong>{playtest ? 'Playtest' : inRegion && session.isPlanet ? region.name : session.rec.name}</strong>
             <small data-testid="seed-label">{inRegion && session.isPlanet ? session.rec.name : `seed: ${session.rec.seed}`}</small>
@@ -886,7 +887,7 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
           </div>
           <div className="speed">
             <button className={`btn icon ${paused ? 'on' : ''}`} onClick={() => setPlay(!paused)} aria-label={paused ? 'Play' : 'Pause'} aria-pressed={paused} data-testid="play-pause">
-              {paused ? '▶' : '❚❚'}
+              <Icon name={paused ? 'play' : 'pause'} />
             </button>
             {SPEEDS.map((s, i) => (
               <button key={s.id} className={`btn speed-btn ${!paused && speedIdx === i ? 'on' : ''}`} onClick={() => setSpeed(i)} aria-pressed={!paused && speedIdx === i} aria-label={`Speed ${s.label}`}>
@@ -896,46 +897,46 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
           </div>
           {inRegion && (
             <div className="skip">
-              <button className="btn small" onClick={skipNextMorning} disabled={!!progress}>Next morning ⏭</button>
-              <button className="btn small" onClick={skipSaturday} disabled={!!progress}>Skip to Saturday ⏭</button>
+              <button className="btn small" onClick={skipNextMorning} disabled={!!progress}>Next morning <Icon name="skip" /></button>
+              <button className="btn small" onClick={skipSaturday} disabled={!!progress}>Skip to Saturday <Icon name="skip" /></button>
             </div>
           )}
         </div>
 
         <nav className="tools" aria-label="Tools">
-          {toolButton('search', '🔍', 'Search', panel === 'search', () => togglePanel('search'), 'tool-search')}
-          {inRegion && toolButton('people', '👥', 'People', panel === 'people', () => togglePanel('people'))}
-          {toolButton('layers', '🗂', 'Layers', panel === 'layers', () => togglePanel('layers'), 'tool-layers')}
-          {toolButton('measure', '📏', 'Measure', tool === 'ruler', () => {
+          {toolButton('search', 'search', 'Search', panel === 'search', () => togglePanel('search'), 'tool-search')}
+          {inRegion && toolButton('people', 'people', 'People', panel === 'people', () => togglePanel('people'))}
+          {toolButton('layers', 'layers', 'Layers', panel === 'layers', () => togglePanel('layers'), 'tool-layers')}
+          {toolButton('measure', 'measure', 'Measure', tool === 'ruler', () => {
             const on = tool !== 'ruler';
             toggleTool('ruler');
             setPanel(on ? 'measure' : null);
           }, 'tool-measure')}
-          {toolButton('tours', '🎬', 'Tours', panel === 'tours', () => togglePanel('tours'), 'tool-tours')}
-          {inRegion && toolButton('street', '🚶', 'Street', street, () => {
+          {toolButton('tours', 'tours', 'Tours', panel === 'tours', () => togglePanel('tours'), 'tool-tours')}
+          {inRegion && toolButton('street', 'street', 'Street', street, () => {
             setTool(null);
             setMode(null);
             setFollow(null);
             setStreet(!street);
           }, 'tool-street')}
-          {inRegion && toolButton('close', '🚧', 'Close path', mode === 'close', () => {
+          {inRegion && toolButton('close', 'closure', 'Close path', mode === 'close', () => {
             setMode(mode === 'close' ? null : 'close');
             setTool(null);
             setPendingPlot(null);
           })}
-          {inRegion && !world.custom && toolButton('shop', '🏪', 'Open shop', mode === 'shop', () => {
+          {inRegion && !world.custom && toolButton('shop', 'shop', 'Open shop', mode === 'shop', () => {
             setMode(mode === 'shop' ? null : 'shop');
             setTool(null);
             setPendingPlot(null);
           })}
-          {inRegion && toolButton('sandbox', '⚡', 'Scenarios', panel === 'sandbox', () => togglePanel('sandbox'))}
-          {inRegion && playtest && toolButton('commute', '🚗', 'Commutes', panel === 'commute', () => togglePanel('commute'), 'tool-commute')}
-          {inRegion && toolButton('reset', '⟲', 'Reset view', false, () => {
+          {inRegion && toolButton('sandbox', 'power', 'Scenarios', panel === 'sandbox', () => togglePanel('sandbox'))}
+          {inRegion && playtest && toolButton('commute', 'car', 'Commutes', panel === 'commute', () => togglePanel('commute'), 'tool-commute')}
+          {inRegion && toolButton('reset', 'locate', 'Reset view', false, () => {
             setFollow(null);
             setStreet(false);
             cameraApi.current?.reset();
           })}
-          {inRegion && session.isPlanet && toolButton('orbit', '🪐', 'Orbit', false, () => toOrbit(), 'tool-orbit')}
+          {inRegion && session.isPlanet && toolButton('orbit', 'orbit', 'Orbit', false, () => toOrbit(), 'tool-orbit')}
         </nav>
       </header>
 
@@ -944,14 +945,14 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
       {playtest && (
         <div className="playtest-bar" role="status" data-testid="playtest-bar">
           <span><strong>Playtesting a snapshot.</strong> Nothing that happens here changes your map.</span>
-          <button className="btn primary small" onClick={() => playtest.onExit()} data-testid="playtest-exit">← Back to the editor</button>
+          <button className="btn primary small" onClick={() => playtest.onExit()} data-testid="playtest-exit"><Icon name="back" /> Back to the editor</button>
         </div>
       )}
 
       {notice && (
         <div className={`notice notice-${notice.kind}`} role="status">
           <span>{notice.text}</span>
-          <button className="icon-btn" onClick={() => setNotice(null)} aria-label="Dismiss message">✕</button>
+          <button className="icon-btn" onClick={() => setNotice(null)} aria-label="Dismiss message"><Icon name="close" /></button>
         </div>
       )}
 
@@ -998,11 +999,11 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
 
       {street && (
         <div className="street-bar" role="group" aria-label="Street level controls" data-testid="street-bar">
-          <span className="street-name" data-testid="street-name">🚶 {snap?.streetInfo?.name || 'Street level'}</span>
-          <button className="btn icon" onClick={() => cameraApi.current?.street.turn(35)} aria-label="Turn left">⟲</button>
-          <button className="btn icon" onClick={() => cameraApi.current?.street.move(1)} aria-label="Move forward" data-testid="street-forward">↑</button>
-          <button className="btn icon" onClick={() => cameraApi.current?.street.move(-1)} aria-label="Move back">↓</button>
-          <button className="btn icon" onClick={() => cameraApi.current?.street.turn(-35)} aria-label="Turn right">⟳</button>
+          <span className="street-name" data-testid="street-name"><Icon name="street" /> {snap?.streetInfo?.name || 'Street level'}</span>
+          <button className="btn icon" onClick={() => cameraApi.current?.street.turn(35)} aria-label="Turn left" title="Turn left"><Icon name="rotate-left" /></button>
+          <button className="btn icon" onClick={() => cameraApi.current?.street.move(1)} aria-label="Move forward" data-testid="street-forward"><Icon name="up" /></button>
+          <button className="btn icon" onClick={() => cameraApi.current?.street.move(-1)} aria-label="Move back"><Icon name="down" /></button>
+          <button className="btn icon" onClick={() => cameraApi.current?.street.turn(-35)} aria-label="Turn right" title="Turn right"><Icon name="rotate-right" /></button>
           <button className="btn primary small" onClick={() => setStreet(false)} data-testid="street-exit">Exit street level</button>
         </div>
       )}
@@ -1015,7 +1016,7 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
             <p className="muted">{formatLatLon(selRegion.lat, selRegion.lon)} · local time {formatDayTime(regionTime(selRegion, t))}</p>
           </div>
           <div className="btn-col">
-            <button className="btn primary" onClick={() => enterRegion(selRegion.id, { fly: true })} data-testid="enter-region">Fly down ↓</button>
+            <button className="btn primary" onClick={() => enterRegion(selRegion.id, { fly: true })} data-testid="enter-region">Fly down <Icon name="down" /></button>
             <button className="btn small" onClick={() => setSelectedRegion(null)}>Close</button>
           </div>
         </div>
@@ -1065,7 +1066,7 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
                     findResident(c.id);
                     setFollow({ type: 'resident', id: c.id });
                   }}>
-                    <span className="name">{c.mode === 'drive' ? '🚗' : c.mode === 'walk' ? '🚶' : '⛔'} {c.name}</span>
+                    <span className="name"><Icon name={c.mode === 'drive' ? 'car' : c.mode === 'walk' ? 'street' : 'blocked'} /> {c.name}</span>
                     <span className="detail">{c.mode === 'none' ? `No route to ${c.destName}` : `${c.mode === 'drive' ? 'Drives' : 'Walks'} ${formatDistance(c.metres)} to ${c.destName}`} · {c.activity}</span>
                   </button>
                 </li>
@@ -1081,12 +1082,12 @@ export default function Explore({ rec, doc = null, start = 'resume', settings, p
               <p className="muted save-state" data-testid="save-state">{saveError ? `Autosave problem: ${saveError}` : savedAt ? `Autosaved ${new Date(savedAt).toLocaleTimeString()}` : 'Autosaves every 10 seconds'}</p>
             )}
             <div className="btn-col">
-              {inRegion && session.isPlanet && <button className="btn" onClick={() => toOrbit()}>🪐 Return to orbit</button>}
-              <button className="btn" onClick={onOpenSettings}>⚙ Settings</button>
-              <button className="btn" onClick={() => setHelp(true)}>⌨ Controls and shortcuts</button>
+              {inRegion && session.isPlanet && <button className="btn" onClick={() => toOrbit()}><Icon name="orbit" /> Return to orbit</button>}
+              <button className="btn" onClick={onOpenSettings}><Icon name="settings" /> Settings</button>
+              <button className="btn" onClick={() => setHelp(true)}><Icon name="keyboard" /> Controls and shortcuts</button>
               {playtest
-                ? <button className="btn primary" onClick={() => playtest.onExit()}>← Back to the editor</button>
-                : <button className="btn primary" onClick={exit} data-testid="exit-home">← Save and return to the start screen</button>}
+                ? <button className="btn primary" onClick={() => playtest.onExit()}><Icon name="back" /> Back to the editor</button>
+                : <button className="btn primary" onClick={exit} data-testid="exit-home"><Icon name="back" /> Save and return to the start screen</button>}
             </div>
             <p className="muted">Time: {session.isPlanet ? 'one world clock runs everywhere; each region shows its own local time and is caught up when you return (up to two hours are replayed exactly, longer gaps are summarised).' : 'this world keeps its own clock and only runs while it is open.'}</p>
           </PanelShell>

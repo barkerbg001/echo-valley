@@ -16,6 +16,7 @@ import { defaultWorldRecord, newWorldRecord, WORLD_ID } from './app/session.js';
 import { loadSettings, saveSettings } from './persistence/settings.js';
 import * as lib from './persistence/library.js';
 import { audio } from './audio/audio.js';
+import { Icon } from './ui/icons.jsx';
 
 export const DEFAULT_SEED = 'maple-green-421';
 
@@ -328,7 +329,7 @@ export default function App() {
           onResumeDraft={() => setScreen({ name: 'editor', doc: cloneDoc(draft.doc), worldId: draft.worldId ?? null, draftId: draft.id, key: `draft-${Date.now()}`, fromDraft: true })}
         />
       )}
-      {screen.name === 'home' && message && <div className="toast" role="status" data-testid="home-message">{message.text} <button className="icon-btn" onClick={() => setMessage(null)} aria-label="Dismiss">✕</button></div>}
+      {screen.name === 'home' && message && <div className="toast" role="status" data-testid="home-message">{message.text} <button className="icon-btn" onClick={() => setMessage(null)} aria-label="Dismiss"><Icon name="close" /></button></div>}
       {loading && <div className="transition" role="status"><div className="transition-card"><span className="spinner" aria-hidden="true" />{loading}…</div></div>}
       {dialog === 'settings' && <SettingsDialog settings={settings} onChange={changeSettings} onClose={() => setDialog(null)} />}
       {dialog === 'create' && (

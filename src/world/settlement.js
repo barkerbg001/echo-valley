@@ -13,8 +13,10 @@ const OFFICE_COLORS = ['#c9d3da', '#b7c4cf', '#d8d2c6', '#a9b8c2', '#cfc6b8'];
 export function buildPlan(world, s) {
   const rng = subRng(world.seed, 'plan', s.id);
   const level = s.elev;
-  const plan = { id: s.id, site: s, level, nodes: [], adj: [], streets: [], lots: [], residents: [], trails: [], harbour: null, workplaces: [], byLot: {} };
+  const plan = { id: s.id, site: s, level, nodes: [], adj: [], streets: [], lots: [], residents: [], trails: [], footpaths: [], station: null, riders: [], harbour: null, workplaces: [], byLot: {} };
   const H = (x, z) => world.heightNoRoads(x, z);
+  // the town is laid out on the land as it is without the railway, so a line never changes a plan
+  const HR = (x, z, info) => (world.heightNoRail ? world.heightNoRail(x, z, info) : world.height(x, z, info));
   const lot = (o) => {
     const l = { id: `${s.id}:b${plan.lots.length}`, settlement: s.id, ...o, x: wrapX(o.x) };
     plan.lots.push(l);
@@ -97,7 +99,7 @@ export function buildPlan(world, s) {
       const z = A.z + tz * d + tx * side * 17;
       if (Math.hypot(dx(s.x, x), z - s.z) > s.radius - 8 || H(x, z) < 1.5 || !free(x, z, 8.5)) continue;
       info.road = null;
-      world.height(x, z, info);
+      HR(x, z, info);
       if (info.road && info.roadDist < 15) continue; // keep the through road clear
       taken.push({ x, z, r: 8.5 });
       const door = { x: wrapX(x + tz * side * 8), z: z - tx * side * 8 };
@@ -167,7 +169,7 @@ export function buildPlan(world, s) {
     const A = plan.nodes[from];
     const pts = [0, 0.33, 0.66, 1].map((t, q) => ({ x: wrapX(A.x + dx(A.x, far.x) * t + (q === 1 || q === 2 ? Math.sin(a) * 40 * (q === 1 ? 1 : -1) : 0)), z: A.z + (far.z - A.z) * t - (q === 1 || q === 2 ? Math.cos(a) * 40 * (q === 1 ? 1 : -1) : 0) }));
     let ok = true;
-    for (let q = 1; q < pts.length && ok; q++) for (let t = 0; t <= 1; t += 0.1) if (world.height(pts[q - 1].x + dx(pts[q - 1].x, pts[q].x) * t, pts[q - 1].z + (pts[q].z - pts[q - 1].z) * t) < 0.8) ok = false;
+    for (let q = 1; q < pts.length && ok; q++) for (let t = 0; t <= 1; t += 0.1) if (HR(pts[q - 1].x + dx(pts[q - 1].x, pts[q].x) * t, pts[q - 1].z + (pts[q].z - pts[q - 1].z) * t) < 0.8) ok = false;
     if (ok) plan.trails.push({ id: `${s.id}:t${k}`, node: from, name: `${s.name} ${k ? 'Ridge' : 'Lookout'} Trail`, pts });
   }
 
@@ -201,6 +203,38 @@ export function buildPlan(world, s) {
       r.work = plan.workplaces[k % plan.workplaces.length];
     } else r.role = 'home';
   });
+
+  // the railway station at the edge of town: a footpath from the nearest street corner to the
+  // platform, a `station` node the street network can route to, and the residents who use the train.
+  // Added after everything else and without touching the plan's random stream, so the town itself
+  // (streets, lots, people, their ids, roles and car commutes) is the same with or without a line.
+  const st = world.rail?.stations.find((q) => q.settlement === s.id);
+  if (st) {
+    let near = 0;
+    let best = Infinity;
+    plan.nodes.forEach((nd, i) => {
+      const d = Math.hypot(dx(nd.x, st.entrance.x), st.entrance.z - nd.z);
+      if (reach.has(i) && d < best) {
+        best = d;
+        near = i;
+      }
+    });
+    const node = plan.nodes.length;
+    plan.nodes.push({ id: `${s.id}:station`, x: st.entrance.x, z: st.entrance.z, station: st.id });
+    plan.adj.push([{ to: near, len: best }]);
+    plan.adj[near].push({ to: node, len: best });
+    plan.station = { id: st.id, name: st.name, node, street: near, entrance: st.entrance, platform: st.platform };
+    plan.footpaths.push({ id: `${s.id}:fp0`, kind: 'footpath', station: st.id, node: near, name: `${st.name} footpath`, pts: [{ x: plan.nodes[near].x, z: plan.nodes[near].z }, { x: st.entrance.x, z: st.entrance.z }, { x: st.platform.x, z: st.platform.z }] });
+    const others = world.rail.stations.filter((q) => q.id !== st.id);
+    for (const r of plan.residents) {
+      const q = hashString(`${r.id}|rail`);
+      const to = others[(q >>> 12) % others.length];
+      // people who work from home take a job down the line; some of the retired go out for the day by train
+      if (r.role === 'home' && q % 100 < 22) r.rail = { kind: 'commute', line: world.rail.id, from: st.id, to: to.id, toSettlement: to.settlement, slot: q >>> 8 };
+      else if (r.role === 'retiree' && q % 100 < 60) r.rail = { kind: 'outing', line: world.rail.id, from: st.id, to: to.id, toSettlement: to.settlement, slot: q >>> 8 };
+    }
+    plan.riders = plan.residents.filter((r) => r.rail);
+  }
   return plan;
 }
 

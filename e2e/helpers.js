@@ -87,7 +87,7 @@ export async function openSeededRegion(page, seed) {
 /** HUD boxes that overlap each other, and whether the page scrolls sideways. */
 export async function overlaps(page, extra = []) {
   return page.evaluate((extra) => {
-    const sel = ['.brand', '.tools', '.clock-card', '.status-strip', '.map-dock', '.compass-dock', '.side-left .panel', '.side-right .panel', '.notice', '.mode-banner', '.follow-badge', '.toast', '.dialog', '.tour-bar', '.street-bar', '.region-card', ...extra];
+    const sel = ['.brand', '.tools', '.rail', '.dock', '.quick', '.editor-status', '.clock-card', '.status-strip', '.map-dock', '.compass-dock', '.side-left .panel', '.side-right .panel', '.notice', '.mode-banner', '.follow-badge', '.toast', '.dialog', '.tour-bar', '.street-bar', '.region-card', ...extra];
     const boxes = [];
     for (const s of sel) for (const el of document.querySelectorAll(s)) {
       const r = el.getBoundingClientRect();

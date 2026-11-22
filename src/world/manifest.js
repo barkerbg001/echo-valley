@@ -4,6 +4,7 @@
 import { hashString, subRng } from '../engine/rng.js';
 import { fbm3 } from '../engine/planet.js';
 import { W, R, CHUNK, toVec, toLatLon, dx, wrapX, GENERATOR_VERSION } from './chart.js';
+import { buildRail, railToJSON, railSummary } from './rail.js';
 
 export const G = 512; // coarse grid cells across the world
 export const GC = W / G; // 768 m per coarse cell
@@ -186,7 +187,8 @@ function resample(pts, step) {
 
 /**
  * Build the planet manifest for a seed: everything global, nothing local.
- * { version, seed, hash, scale, coarse: { elev Float32, biome Uint8, land Int32 }, volcanoes, rivers, settlements, roads }
+ * { version, seed, hash, scale, coarse: { elev Float32, biome Uint8, land Int32 }, volcanoes, rivers, settlements, roads, rail }
+ * `rail` is the one passenger line (see rail.js for its shape) or null when the seed has none.
  */
 export function buildManifest(seedLike = 'uniseed-prime') {
   const seed = String(seedLike ?? '').trim() || 'uniseed-prime';
@@ -444,12 +446,15 @@ export function buildManifest(seedLike = 'uniseed-prime') {
   }
   for (const s of settlements) s.roads = roads.filter((r) => r.a === s.id || r.b === s.id).map((r) => r.id);
 
-  return {
+  const m = {
     format: 'uniseed-planet', version: 1, generator: GENERATOR_VERSION, seed, hash: h,
     scale: { circumference: W, radius: Math.round(R * 10) / 10, chunk: CHUNK, chunksAcross: W / CHUNK, cell: CHUNK / 32, coarseCell: GC, projection: 'mercator', metresPerUnit: 1 },
     coarse: { size: G, elev, biome, land, moist },
-    volcanoes, rivers, settlements, roads,
+    volcanoes, rivers, settlements, roads, rail: null,
   };
+  // the passenger railway is laid last, over the finished geography: nothing above depends on it
+  m.rail = buildRail(m);
+  return m;
 }
 
 /** JSON-safe manifest (the coarse grid is quantised and base64-encoded at quarter resolution). */
@@ -470,8 +475,8 @@ export function manifestToJSON(m) {
   const landCells = m.coarse.elev.reduce((s, x) => s + (x > 0 ? 1 : 0), 0);
   return {
     format: m.format, version: m.version, generator: m.generator, seed: m.seed, scale: m.scale,
-    summary: { landShare: Math.round((landCells / (G * G)) * 1000) / 1000, settlements: m.settlements.length, roads: m.roads.length, roadKm: Math.round(m.roads.reduce((s, r) => s + r.length, 0) / 100) / 10, rivers: m.rivers.length, volcanoes: m.volcanoes.length },
+    summary: { landShare: Math.round((landCells / (G * G)) * 1000) / 1000, settlements: m.settlements.length, roads: m.roads.length, roadKm: Math.round(m.roads.reduce((s, r) => s + r.length, 0) / 100) / 10, rivers: m.rivers.length, volcanoes: m.volcanoes.length, rail: railSummary(m.rail ?? null) },
     geography: { grid: n, cellMetres: GC * q, elevation: { encoding: 'int16-le-base64-metres', data: b64(new Uint8Array(e.buffer)) }, biome: { encoding: 'uint8-base64', legend: BIOME_NAMES, data: b64(b) } },
-    volcanoes: m.volcanoes, rivers: m.rivers, settlements: m.settlements, roads: m.roads,
+    volcanoes: m.volcanoes, rivers: m.rivers, settlements: m.settlements, roads: m.roads, rail: railToJSON(m.rail ?? null),
   };
 }

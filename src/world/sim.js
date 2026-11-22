@@ -4,12 +4,14 @@
 // deterministic plan for each day, each trip is a timed path, and a position is read off the path.
 // So an agent keeps its identity, destination and progress whether or not anything near it is
 // loaded, costs nothing while nobody is looking, and resumes exactly after a save — the save only
-// needs the clock (plus the storms and eruptions the player forced).
+// needs the clock (plus the storms and eruptions the player forced). The railway (rail.js) works the
+// same way: the train's position and every passenger's stage are read off the clock.
 import { subRng, hashString } from '../engine/rng.js';
 import { dayEpisode } from '../engine/volcano.js';
 import { dx, wrapX, W, toLatLon } from './chart.js';
 import { buildPlan, streetPath } from './settlement.js';
 import { BIOME } from './manifest.js';
+import { trainState, timetable, departures, railDay, railKinematics, rideProfile, seatPosition, platformSpot } from './rail.js';
 
 export const DAY = 86400;
 export const WORLD_START = 7 * DAY + 7.25 * 3600; // Monday 07:15 at the prime meridian
@@ -81,13 +83,13 @@ export class WorldSim {
   walkPath(plan, a, b) {
     const A = plan.lots[a];
     const B = plan.lots[b];
-    const nodes = streetPath(plan, A.node, B.node).map((i) => ({ x: plan.nodes[i].x, z: plan.nodes[i].z, v: SPEED.walk, m: 'walk' }));
+    const nodes = streetPath(plan, A.node, B.node).map((i) => ({ x: plan.nodes[i].x, z: plan.nodes[i].z, v: SPEED.walk, m: 'walk', st: 1 }));
     return timed([{ x: A.door.x, z: A.door.z }, ...nodes, { x: B.door.x, z: B.door.z, v: SPEED.walk, m: 'walk' }]);
   }
 
   walkTo(plan, a, target) {
     const A = plan.lots[a];
-    const nodes = streetPath(plan, A.node, target.node).map((i) => ({ x: plan.nodes[i].x, z: plan.nodes[i].z, v: SPEED.walk, m: 'walk' }));
+    const nodes = streetPath(plan, A.node, target.node).map((i) => ({ x: plan.nodes[i].x, z: plan.nodes[i].z, v: SPEED.walk, m: 'walk', st: 1 }));
     return timed([{ x: A.door.x, z: A.door.z }, ...nodes, ...target.pts.map((p) => ({ x: p.x, z: p.z, v: SPEED.walk, m: 'walk' }))]);
   }
 
@@ -144,7 +146,9 @@ export class WorldSim {
       out.push({ dep: base + at, path, to: label, purpose: kind === 'shop' ? `Shopping at ${label}` : `A walk to ${label}`, mode: 'walk', stay, visibleStay: outdoor });
       out.push({ dep: base + at + path.dur + stay, path: this.reversed(path), to: 'home', purpose: 'Heading home', mode: 'walk' });
     };
-    if (r.role === 'commuter' && !weekend) {
+    if (r.rail && this.world.rail && this.railTrips(r, day, plan, out)) {
+      // a day by train (rail commute or outing) replaces the usual walks
+    } else if (r.role === 'commuter' && !weekend) {
       const road = this.world.bestRoad(r.settlement, r.workAt, r.road); // a shorter road drawn by the player wins
       const target = this.plan(r.workAt);
       if (road && target.workplaces.length) {
@@ -181,12 +185,205 @@ export class WorldSim {
     let free = -Infinity;
     for (const tr of out) {
       if (tr.skipped) continue;
-      if (tr.dep < free) tr.dep = free + 60;
+      if (tr.dep < free && !tr.rail) tr.dep = free + 60;
       free = tr.dep + tr.path.dur + (tr.stay ?? 0);
     }
     if (this.trips.size > TRIP_CACHE) this.trips.clear();
     this.trips.set(key, out);
     return out;
+  }
+
+  // ---------------------------------------------------------------- the railway
+  /** The train right now (or at world time t): see rail.js for the shape. null when the world has no line. */
+  train(t = this.t) {
+    return trainState(this.world.rail, t);
+  }
+
+  /** Every run of one line-local day (default: today). */
+  timetable(day = null) {
+    const rail = this.world.rail;
+    return rail ? timetable(rail, day ?? railDay(rail, this.t)) : [];
+  }
+
+  /** Nearest station within r metres of a point, or null. */
+  stationNear(x, z, r = 120) {
+    let best = null;
+    let bd = r;
+    for (const st of this.world.rail?.stations ?? []) {
+      const d = Math.hypot(dx(st.x, x), z - st.z);
+      if (d <= bd) {
+        best = st;
+        bd = d;
+      }
+    }
+    return best;
+  }
+
+  /** A station's board: next departures, the train if it is there, and who is on the platform. */
+  station(id, t = this.t, count = 4) {
+    const rail = this.world.rail;
+    const st = rail?.stationById[id] ?? rail?.stations.find((q) => q.name === id);
+    if (!st) return null;
+    const train = trainState(rail, t);
+    const here = !train.moving && train.standingAt === st.id;
+    const waiting = [];
+    for (const q of rail.stations) for (const r of this.plan(q.settlement).riders) {
+      const s = this.stateOf(r, t);
+      if (s.station === st.id && (s.stage === 'wait' || s.stage === 'board')) waiting.push({ id: r.id, name: r.name, to: s.trip.rail.to.town, time: s.trip.rail.time });
+    }
+    return {
+      id: st.id, name: st.name, settlement: st.settlement, town: st.town, x: st.x, z: st.z, y: st.y, lat: st.lat, lon: st.lon, heading: st.heading, side: st.side, length: st.length, platform: st.platform, entrance: st.entrance,
+      footpath: this.plan(st.settlement).footpaths[0]?.pts ?? [], line: rail.id, lineName: rail.name, local: this.localTime(st.x, t),
+      train: { id: train.id, here, doorsOpen: here && train.doorsOpen, eta: here ? 0 : train.to === st.id && train.moving ? train.eta : null },
+      departures: departures(rail, st.id, t, count), waiting,
+    };
+  }
+
+  /** Door ⇄ platform on foot: streets to the station corner, the footpath, then along the platform. */
+  stationWalk(plan, lot, spot, fromStation) {
+    const A = plan.lots[lot];
+    const pts = [{ x: A.door.x, z: A.door.z }, ...streetPath(plan, A.node, plan.station.node).map((i) => ({ x: plan.nodes[i].x, z: plan.nodes[i].z })), { x: spot.x, z: spot.z }];
+    if (fromStation) pts.reverse();
+    return timed(pts.map((p, k) => (k ? { x: p.x, z: p.z, v: SPEED.walk, m: 'walk' } : { x: p.x, z: p.z })));
+  }
+
+  /**
+   * One journey by train as a single trip with timed stages (all times resident-local seconds):
+   * walk-to-station → wait → board → ride → alight → walk-from-station.
+   */
+  railTrip(r, tz, planA, lotA, stA, d, planB, lotB, stB, label) {
+    const rail = this.world.rail;
+    const kin = railKinematics(rail);
+    const q = hashString(`${r.id}|seat`);
+    const car = q % kin.cars.length;
+    const along = ((q >>> 4) % 161) / 10 - 8;
+    const side = (q >>> 12) & 1 ? 0.9 : -0.9;
+    // stand where your carriage stops
+    const waitA = platformSpot(stA, kin.cars[car].off + along);
+    const waitB = platformSpot(stB, kin.cars[car].off + along);
+    const walkA = this.stationWalk(planA, lotA, waitA, false);
+    const walkB = this.stationWalk(planB, lotB, waitB, true);
+    const tDep = d.t + tz;
+    const tArr = d.arrives + tz;
+    // on the platform before the doors open (so the train is seen coming in), at least three minutes early
+    const t1 = Math.max(tDep - 720, Math.min(tDep - 180, d.doorsFrom + tz - 30 - ((q >>> 16) % 170)));
+    const t0 = t1 - walkA.dur;
+    const t2 = Math.min(tDep - 30, Math.max(t1 + 5, d.doorsFrom + tz + 10 + ((q >>> 20) % 20)));
+    const t3 = t2 + 15;
+    const t6 = tArr + 6 + ((q >>> 24) % 10);
+    const t7 = t6 + 12;
+    const t8 = t7 + walkB.dur;
+    const pts = [];
+    const cum = [];
+    walkA.pts.forEach((p, k) => {
+      pts.push(p);
+      cum.push(walkA.cum[k]);
+    });
+    for (const p of rideProfile(rail, stA.id, stB.id)) {
+      pts.push({ x: p.x, z: p.z, y: p.y, m: 'train' });
+      cum.push(tDep - t0 + p.dt);
+    }
+    walkB.pts.forEach((p, k) => {
+      pts.push(k ? p : { ...p, m: 'walk' });
+      cum.push(t7 - t0 + walkB.cum[k]);
+    });
+    const train = `train:${rail.id}`;
+    return {
+      dep: t0, path: { pts, cum, dur: t8 - t0 }, to: label.to, toSettlement: label.toSettlement, purpose: label.purpose, mode: 'rail', stay: label.stay ?? 0, visibleStay: label.visibleStay ?? false,
+      rail: {
+        line: rail.id, train, from: stA, to: stB, time: d.time, run: d.k, depWorld: d.t, arrWorld: d.arrives, tz, car, along, side, waitA, waitB, walkA, walkB, t0, t1, t2, t3, t6, t7, t8,
+        stages: [
+          { stage: 'walk-to-station', mode: 'walk', at: t0, end: t1, text: `Walking to ${stA.name}` },
+          { stage: 'wait', mode: 'wait', at: t1, end: t2, text: `Waiting for the ${d.time} to ${stB.town}` },
+          { stage: 'board', mode: 'walk', at: t2, end: t3, text: `Boarding the ${d.time} to ${stB.town}` },
+          { stage: 'ride', mode: 'train', at: t3, end: t6, text: `On the train to ${stB.town} — the ${d.time} from ${stA.name}, arriving ${d.arrivesTime}` },
+          { stage: 'alight', mode: 'walk', at: t6, end: t7, text: `Getting off at ${stB.name}` },
+          { stage: 'walk-from-station', mode: 'walk', at: t7, end: t8, text: label.last },
+        ],
+      },
+    };
+  }
+
+  /** A resident's day by train, if they have one today. Returns false to leave the day to the usual plan. */
+  railTrips(r, day, plan, out) {
+    const rail = this.world.rail;
+    const stA = rail.stationById[r.rail.from];
+    const stB = rail.stationById[r.rail.to];
+    if (!stA || !stB || !plan.station) return false;
+    const target = this.plan(stB.settlement);
+    if (!target.station) return false;
+    const home = plan.lots[r.home];
+    const tz = tzOf(home.x);
+    const w0 = day * DAY - tz; // world time of the resident's local midnight
+    const weekend = ((day % 7) + 7) % 7 >= 5;
+    const q = hashString(`${r.id}|rail`);
+    const window = (st, to, from, until) => departures(rail, st.id, w0 + from * 3600, 60, to.id).filter((d) => d.t <= w0 + until * 3600);
+    if (r.rail.kind === 'commute') {
+      if (weekend || !target.workplaces.length) return false;
+      const w = target.workplaces[r.rail.slot % target.workplaces.length];
+      const name = target.lots[w].name;
+      const am = window(stA, stB, 6.9, 8.4);
+      const pm = window(stB, stA, 16.6, 18.4);
+      if (!am.length || !pm.length) return false;
+      out.push(this.railTrip(r, tz, plan, r.home, stA, am[(q >>> 4) % am.length], target, w, stB, { to: `${name}, ${target.site.name}`, toSettlement: target.id, purpose: `Taking the train to work at ${name} in ${target.site.name}`, last: `Walking to work at ${name}` }));
+      out.push(this.railTrip(r, tz, target, w, stB, pm[(q >>> 9) % pm.length], plan, r.home, stA, { to: 'home', toSettlement: plan.id, purpose: `Taking the train home to ${plan.site.name}`, last: 'Walking home' }));
+      return true;
+    }
+    // an outing: there and back by train, or not at all — nobody is left at the far end by the weather
+    const o = hashString(`${r.id}|outing|${day}`);
+    if (o % 3 !== 0) return false;
+    const places = [...(target.parks ?? []), ...(target.shops ?? [])];
+    const am = window(stA, stB, 9.4, 11.6);
+    if (!places.length || !am.length) return false;
+    const lot = places[(o >>> 6) % places.length];
+    const name = target.lots[lot].name;
+    const d = am[(o >>> 10) % am.length];
+    const wx = this.weatherAt(home.x, home.z, d.t - 900).state;
+    if (wx === 'rain' || wx === 'storm') {
+      out.push({ dep: d.t + tz - 900, skipped: true, purpose: `Stayed in — ${wx} put off a day out in ${target.site.name}` });
+      return true;
+    }
+    const park = target.lots[lot].kind === 'park';
+    const stay = (60 + ((o >>> 14) % 90)) * 60;
+    const going = this.railTrip(r, tz, plan, r.home, stA, d, target, lot, stB, { to: `${name}, ${target.site.name}`, toSettlement: target.id, purpose: `A day out by train to ${name} in ${target.site.name}`, last: `Walking to ${name}`, visibleStay: park });
+    const probe = this.stationWalk(target, lot, stB.platform, false).dur;
+    const back = departures(rail, stB.id, going.rail.t8 - tz + stay + probe + 400, 1, stA.id)[0];
+    if (!back) return false;
+    const coming = this.railTrip(r, tz, target, lot, stB, back, plan, r.home, stA, { to: 'home', toSettlement: plan.id, purpose: `Taking the train home to ${plan.site.name}`, last: 'Walking home' });
+    going.stay = coming.dep - going.dep - going.path.dur;
+    out.push(going, coming);
+    return true;
+  }
+
+  /** Where someone is within a rail trip at resident-local time tl. */
+  railState(r, tr, tl) {
+    const R = tr.rail;
+    const rail = this.world.rail;
+    const s = tl - tr.dep;
+    const base = { id: r.id, y: undefined, heading: 0, moving: true, visible: true, mode: 'walk', to: tr.to, toSettlement: tr.toSettlement ?? null, progress: s / tr.path.dur, remaining: tr.path.dur - s, trip: tr, road: null, line: R.line, train: null, aboard: null, seat: null, station: null };
+    const stage = R.stages.find((q) => tl < q.end) ?? R.stages[R.stages.length - 1];
+    base.stage = stage.stage;
+    base.activity = stage.text;
+    base.stageProgress = Math.max(0, Math.min(1, (tl - stage.at) / (stage.end - stage.at || 1)));
+    base.stageRemaining = stage.end - tl;
+    const lerp = (a, b, f) => ({ x: wrapX(a.x + dx(a.x, b.x) * f), z: a.z + (b.z - a.z) * f, heading: Math.atan2(dx(a.x, b.x), b.z - a.z) });
+    if (stage.stage === 'walk-to-station' || stage.stage === 'walk-from-station') {
+      const p = along(stage.stage === 'walk-to-station' ? R.walkA : R.walkB, tl - stage.at);
+      return { ...base, x: p.x, z: p.z, heading: p.heading, station: stage.stage === 'walk-to-station' ? R.from.id : R.to.id };
+    }
+    if (stage.stage === 'wait') {
+      // on the platform, facing the track
+      return { ...base, x: R.waitA.x, z: R.waitA.z, y: R.from.y, heading: Math.atan2(dx(R.waitA.x, R.from.x), R.from.z - R.waitA.z), moving: false, mode: 'wait', station: R.from.id };
+    }
+    const train = trainState(rail, tl - R.tz);
+    const p = seatPosition(train.cars[R.car], R.along, R.side);
+    if (stage.stage === 'board') return { ...base, ...lerp(R.waitA, p, base.stageProgress), y: R.from.y, station: R.from.id, train: R.train };
+    if (stage.stage === 'alight') return { ...base, ...lerp(p, R.waitB, base.stageProgress), y: R.to.y, station: R.to.id };
+    const mins = Math.max(1, Math.ceil(train.eta / 60));
+    return {
+      ...base, x: p.x, z: p.z, y: p.y, heading: p.heading, moving: train.moving, visible: false, mode: 'train', train: R.train, aboard: R.train, seat: { car: R.car, along: R.along, side: R.side },
+      activity: train.standingAt === R.to.id ? `On the train — arrived at ${R.to.name}` : `On the train to ${R.to.town} — next stop ${train.nextStop.name}, ${train.eta < 45 && train.moving ? 'arriving' : `${mins} min`}`,
+    };
   }
 
   resident(id) {
@@ -213,8 +410,9 @@ export class WorldSim {
       if (tl < tr.dep) break;
       const s = tl - tr.dep;
       if (s < tr.path.dur) {
+        if (tr.rail) return this.railState(r, tr, tl);
         const p = along(tr.path, s);
-        return { id: r.id, x: p.x, z: p.z, y: p.y, heading: p.heading, moving: true, visible: true, mode: p.mode === 'drive' ? 'drive' : 'walk', activity: tr.purpose, to: tr.to, toSettlement: tr.toSettlement ?? null, progress: s / tr.path.dur, remaining: tr.path.dur - s, trip: tr, road: tr.path.pts[p.seg + 1]?.road ?? null };
+        return { id: r.id, x: p.x, z: p.z, y: p.y, heading: p.heading, moving: true, visible: true, mode: p.mode === 'drive' ? 'drive' : 'walk', activity: tr.purpose, to: tr.to, toSettlement: tr.toSettlement ?? null, progress: s / tr.path.dur, remaining: tr.path.dur - s, trip: tr, road: tr.path.pts[p.seg + 1]?.road ?? null, street: !!(tr.path.pts[p.seg].st && tr.path.pts[p.seg + 1]?.st) };
       }
       const end = tr.path.pts[tr.path.pts.length - 1];
       at = { x: end.x, z: end.z, place: tr.to, visibleStay: tr.visibleStay && s < tr.path.dur + (tr.stay ?? 0) };
@@ -241,15 +439,25 @@ export class WorldSim {
     const home = plan.lots[r.home];
     const tl = t + tzOf(home.x);
     const day = Math.floor(tl / DAY);
-    const work = r.role === 'commuter' ? (() => {
-      const tp = this.plan(r.workAt);
-      return tp.workplaces.length ? `${tp.lots[tp.workplaces[r.slot % tp.workplaces.length]].name}, ${tp.site.name}` : null;
+    const rides = r.rail && this.world.rail ? r.rail : null;
+    const far = r.role === 'commuter' ? [r.workAt, r.slot] : rides?.kind === 'commute' ? [rides.toSettlement, rides.slot] : null;
+    const work = far ? (() => {
+      const tp = this.plan(far[0]);
+      return tp.workplaces.length ? `${tp.lots[tp.workplaces[far[1] % tp.workplaces.length]].name}, ${tp.site.name}` : null;
     })() : r.work !== null ? plan.lots[r.work].name : null;
+    // a rail trip is listed stage by stage, so an inspector can show each one with its time and state
+    const steps = [];
+    for (const tr of this.tripsFor(r, day)) {
+      if (tr.rail) for (const q of tr.rail.stages) steps.push({ at: q.at, end: q.end, text: q.text, stage: q.stage, mode: q.mode, train: tr.rail.train, state: tl >= q.end ? 'done' : tl >= q.at ? 'now' : 'later' });
+      else steps.push({ at: tr.dep, text: tr.purpose, state: tr.skipped ? 'skipped' : tl >= tr.dep + (tr.path?.dur ?? 0) ? 'done' : tl >= tr.dep ? 'now' : 'later' });
+    }
     return {
-      id: r.id, name: r.name, age: r.age, role: { commuter: `Commutes by car to ${this.world.byId[r.workAt]?.name}`, worker: 'Works in town', student: 'Student', retiree: 'Retired', home: 'Works from home', child: 'Child', keeper: 'Keeper' }[r.role], settlement: plan.site.name, home: `${home.street ?? plan.site.name}`, work,
+      id: r.id, name: r.name, age: r.age, role: rides?.kind === 'commute' ? `Commutes by train to ${this.world.byId[rides.toSettlement]?.name}` : { commuter: `Commutes by car to ${this.world.byId[r.workAt]?.name}`, worker: 'Works in town', student: 'Student', retiree: 'Retired', home: 'Works from home', child: 'Child', keeper: 'Keeper' }[r.role], settlement: plan.site.name, home: `${home.street ?? plan.site.name}`, work,
       activity: st.activity, mode: st.mode, moving: st.moving, progress: st.progress, remaining: st.remaining, to: st.to,
-      plan: this.tripsFor(r, day).map((tr) => ({ at: tr.dep, text: tr.purpose, state: tr.skipped ? 'skipped' : tl >= tr.dep + (tr.path?.dur ?? 0) ? 'done' : tl >= tr.dep ? 'now' : 'later' })),
+      plan: steps,
       route: st.trip ? st.trip.path.pts : null,
+      stage: st.stage ?? null, train: st.train ?? null, aboard: st.aboard ?? null, seat: st.seat ?? null, station: st.station ?? null, visible: st.visible,
+      rail: rides ? { ...rides, fromName: this.world.rail.stationById[rides.from]?.name, toName: this.world.rail.stationById[rides.to]?.name } : null,
     };
   }
 
@@ -258,16 +466,27 @@ export class WorldSim {
    * People, vehicles, boats and wildlife within `r` metres of (x, z) at the current time.
    * Only settlements and roads near the point are evaluated; the rest of the planet costs nothing.
    */
-  nearby(x, z, r, out = { people: [], vehicles: [], boats: [], herds: [] }) {
+  nearby(x, z, r, out = { people: [], vehicles: [], boats: [], herds: [], trains: [] }) {
     out.people.length = out.vehicles.length = out.boats.length = out.herds.length = 0;
+    out.trains ??= []; // callers that keep their own `out` from before the railway still work
+    out.trains.length = 0;
     const world = this.world;
     const seenPlans = new Set();
+    // the train, when it is in range, with the passengers riding in it
+    const tr = this.train();
+    const train = tr && Math.hypot(dx(tr.x, x), z - tr.z) < r ? { ...tr, passengers: [] } : null;
+    if (train) out.trains.push(train);
     const consider = (sid) => {
       if (seenPlans.has(sid)) return;
       seenPlans.add(sid);
       const plan = this.plan(sid);
       for (const res of plan.residents) {
         const st = this.stateOf(res);
+        if (st.aboard) {
+          // riding: part of the train, never a loose pedestrian
+          if (train && st.aboard === train.id) train.passengers.push({ id: res.id, name: res.name, car: st.seat.car, along: st.seat.along, side: st.seat.side, x: st.x, z: st.z, y: st.y, heading: st.heading, color: hashString(res.id) });
+          continue;
+        }
         if (!st.visible || Math.hypot(dx(st.x, x), z - st.z) > r) continue;
         (st.mode === 'drive' ? out.vehicles : out.people).push({ ...st, kind: st.mode === 'drive' ? 'car' : 'person', name: res.name, color: hashString(res.id) });
       }
@@ -284,6 +503,7 @@ export class WorldSim {
       const van = this.van(road);
       if (van && Math.hypot(dx(van.x, x), z - van.z) < r) out.vehicles.push(van);
     }
+    if (train) for (const st of world.rail.stations) consider(st.settlement);
     this.herdsNear(x, z, Math.min(r, 1400), out.herds);
     return out;
   }
