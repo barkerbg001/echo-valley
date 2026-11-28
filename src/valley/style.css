@@ -1,0 +1,244 @@
+*
+{
+    box-sizing: border-box;
+}
+
+.game
+{
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100%;
+    touch-action: none;
+}
+
+.ui
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 12px;
+    color: #ffffff;
+    pointer-events: none;
+    user-select: none;
+}
+
+.ui a
+{
+    pointer-events: auto;
+}
+
+.ui .mobile-warning
+{
+    display: none;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 200px;
+}
+
+@media (orientation: portrait)
+{
+    .ui .mobile-warning
+    {
+        display: flex;
+    }
+}
+
+.ui .controls
+{
+    display: flex;
+    justify-content: space-between;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 8px;
+}
+
+.ui a
+{
+    color: inherit;
+}
+
+.ui .group
+{
+    display: flex;
+}
+
+.ui .element
+{
+    display: flex;
+    align-items: center;
+    margin-right: 10px;
+}
+
+.ui .keys
+{
+    --key-size: 15px;
+    --key-margin: 2px;
+
+    font-size: 0;
+    margin-right: 2px;
+    white-space: nowrap;
+}
+
+.ui .keys.is-arrows
+{
+    position: relative;
+}
+
+.ui .keys.is-arrows .key:last-child
+{
+    position: absolute;
+    bottom: calc(100% + var(--key-margin));
+    left: calc(var(--key-size) + var(--key-margin));
+}
+
+.ui .key
+{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--key-size);
+    height: var(--key-size);
+    margin-right: var(--key-margin);
+    border: 1px solid #ffffff;
+    font-size: 9px;
+}
+html, body
+{
+    margin: 0;
+    background: #222222;
+    overscroll-behavior: none;
+}
+
+.ui .key.wide
+{
+    width: auto;
+    padding: 0 4px;
+}
+
+.ui .top-bar
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    font-size: 13px;
+}
+
+.ui .top-bar a,
+.ui .top-bar form
+{
+    pointer-events: auto;
+}
+
+.ui .back,
+.ui .seed
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    text-decoration: none;
+    backdrop-filter: blur(4px);
+}
+
+.ui .back:hover,
+.ui .back:focus-visible
+{
+    background: rgba(0, 0, 0, 0.7);
+}
+
+.ui .seed input
+{
+    width: 120px;
+    padding: 3px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.1);
+    color: inherit;
+    font: inherit;
+}
+
+.ui .seed button
+{
+    padding: 3px 9px;
+    border: 0;
+    border-radius: 5px;
+    background: #d9792b;
+    color: #ffffff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ui .loading
+{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.55);
+    font-size: 15px;
+    transition: opacity 0.6s;
+}
+
+.ui .loading.is-hidden
+{
+    opacity: 0;
+}
+
+.ui .touch-pad
+{
+    display: none;
+    position: absolute;
+    right: 14px;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    grid-template-columns: repeat(3, 52px);
+    grid-template-rows: repeat(3, 52px);
+    gap: 6px;
+    pointer-events: auto;
+}
+
+.ui .touch-pad button
+{
+    border: 0;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    font-size: 18px;
+    touch-action: none;
+    user-select: none;
+}
+
+.ui .touch-pad [data-key="forward"] { grid-column: 2; grid-row: 1; }
+.ui .touch-pad [data-key="strafeLeft"] { grid-column: 1; grid-row: 2; }
+.ui .touch-pad [data-key="strafeRight"] { grid-column: 3; grid-row: 2; }
+.ui .touch-pad [data-key="backward"] { grid-column: 2; grid-row: 3; }
+.ui .touch-pad [data-key="jump"] { grid-column: 1; grid-row: 3; font-size: 12px; }
+.ui .touch-pad [data-key="boost"] { grid-column: 3; grid-row: 3; font-size: 12px; }
+
+@media (pointer: coarse)
+{
+    .ui .touch-pad { display: grid; }
+    .ui .controls { display: none; }
+}

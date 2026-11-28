@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#222222" />
+        <title>Echo Valley · Free roam</title>
+        <meta name="description" content="Drive through an endless procedurally generated valley in your browser. Part of Echo Valley, an open-source world explorer.">
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="Echo Valley · Free roam">
+        <meta property="og:description" content="Drive through an endless procedurally generated valley in your browser.">
+        <meta property="og:image" content="/social/share-1200x630.png">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="/social/share-1200x600.png">
+    </head>
+    <body>
+        <div class="game">
+            <div class="ui">
+                <div class="top-bar">
+                    <a class="back" href="./" data-testid="valley-back">← Echo Valley</a>
+                    <form class="seed" data-testid="valley-seed-form">
+                        <label for="valley-seed">Seed</label>
+                        <input id="valley-seed" name="seed" autocomplete="off" spellcheck="false" maxlength="40" />
+                        <button type="submit">Go</button>
+                    </form>
+                </div>
+                <div class="loading" data-testid="valley-loading">Growing the valley…</div>
+                <div class="touch-pad" aria-label="Driving controls">
+                    <button data-key="forward" aria-label="Forward">▲</button>
+                    <button data-key="strafeLeft" aria-label="Left">◀</button>
+                    <button data-key="backward" aria-label="Back">▼</button>
+                    <button data-key="strafeRight" aria-label="Right">▶</button>
+                    <button data-key="jump" class="wide" aria-label="Jump">Jump</button>
+                    <button data-key="boost" class="wide" aria-label="Boost">Boost</button>
+                </div>
+                <div class="controls">
+                    <div class="group">
+                        <div class="element">
+                            <div class="keys is-arrows">
+                                <div class="key">A</div>
+                                <div class="key">S</div>
+                                <div class="key">D</div>
+                                <div class="key">W</div>
+                            </div>
+                            move
+                        </div>
+                        <div class="element"><div class="keys"><div class="key wide">⇧</div></div>boost</div>
+                        <div class="element"><div class="keys"><div class="key wide">␣</div></div>jump</div>
+                        <div class="element"><div class="keys"><div class="key">V</div></div>fly camera</div>
+                        <div class="element"><div class="keys"><div class="key">P</div></div>pointer lock</div>
+                        <div class="element"><div class="keys"><div class="key">F</div></div>fullscreen</div>
+                        <div class="element"><div class="keys"><div class="key">B</div></div>debug</div>
+                    </div>
+                    <div class="group">
+                        Drag to look around ·&nbsp;<a href="https://github.com/barkerbg001/echo-valley" target="_blank" rel="noopener">Open source on GitHub</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <script type="module" src="/src/valley/index.js"></script>
+    </body>
+</html>

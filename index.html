@@ -1,75 +1,19 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Echo Valley</title>
-        <link rel="stylesheet" href="./sources/style.css">
-
-        <meta itemprop="name" content="Echo Valley">
-        <meta itemprop="description" content="Infinite procedurally generated world by Bruno Simon">
-        <meta itemprop="image" content="https://echo-valley.vercel.app/social/share-1200x630.png">
-
-        <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:title" content="Echo Valley">
-        <meta name="twitter:description" content="Infinite procedurally generated world by Bruno Simon">
-        <meta name="twitter:image" content="https://echo-valley.vercel.app/social/share-1200x600.png">
-
-        <meta property="og:site_name" content="Three.js Journey">
-        <meta property="og:type" content="website">
-        <meta property="og:url" content="https://echo-valley.vercel.app/">
-        <meta property="og:title" content="Echo Valley">
-        <meta property="og:description" content="Infinite procedurally generated world by Bruno Simon">
-        <meta property="og:image" content="https://echo-valley.vercel.app/social/share-1200x630.png">
-    </head>
-    <body>
-        <div class="game">
-            <div class="ui">
-                <div class="mobile-warning">
-                    This experience isn't suited for mobile devices
-                </div>
-                <div class="controls">
-                    <div class="group">
-                        <div class="element">
-                            <div class="keys is-arrows">
-                                <div class="key">A</div>
-                                <div class="key">S</div>
-                                <div class="key">D</div>
-                                <div class="key">W</div>
-                            </div>
-                            move
-                        </div>
-                        <div class="element">
-                            <div class="keys">
-                                <div class="key">F</div>
-                            </div>
-                            fullscreen
-                        </div>
-                        <div class="element">
-                            <div class="keys">
-                                <div class="key">P</div>
-                            </div>
-                            pointer lock
-                        </div>
-                        <div class="element">
-                            <div class="keys">
-                                <div class="key">V</div>
-                            </div>
-                            view mode
-                        </div>
-                        <div class="element">
-                            <div class="keys">
-                                <div class="key">B</div>
-                            </div>
-                            debug
-                        </div>
-                    </div>
-                    <div class="group">
-                        Infinite procedurally generated world — <a href="https://github.com/barkerbg001/echo-valley" target="_blank">GitHub</a>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <script type="module" src="./sources/index.js"></script>
-    </body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3e6cf" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23d9792b%22/%3E%3Ccircle cx=%2232%22 cy=%2236%22 r=%2213%22 fill=%22%23fff%22/%3E%3Cpath d=%22M32 23c0-8 6-12 12-12 0 7-5 12-12 12z%22 fill=%22%23fff%22/%3E%3C/svg%3E" />
+    <title>Echo Valley — explore a living planet</title>
+    <meta name="description" content="Open-source browser world: explore a procedural living planet, build your own maps, or free-roam an endless valley. No sign-up, runs offline." />
+    <meta property="og:title" content="Echo Valley" />
+    <meta property="og:description" content="Explore a procedural living planet, build maps, or free-roam an endless valley — in your browser." />
+    <meta property="og:image" content="/social/share-1200x630.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

@@ -1,0 +1,5 @@
+{
+  "note": "Clips present in this folder, generated with ElevenLabs (sound effects v3, music v2.5) from the flow 'Uniseed game audio'. A clip not listed here is synthesised in the browser by src/audio/synth.js. To replace a synthesised clip, add <name>.mp3 and its name to clips.",
+  "clips": ["click", "place"],
+  "synthesised": ["wind", "surf", "rain", "forest", "town", "car", "descend", "thunder", "music"]
+}
