@@ -4,6 +4,7 @@ import Game from '@/Game.js'
 import State from '@/State/State.js'
 
 import { SPECIES, DESPAWN_RADIUS, herdsAround, createHerd, stepHerd, dryHome } from './wildlifeLogic.js'
+import { slideAround, BODIES } from './collisionLogic.js'
 import { profile } from '@/characterProfiles.js'
 
 /**
@@ -79,6 +80,36 @@ export default class Wildlife
                 this.herds.delete(id)
     }
 
+    /**
+     * Trees and rocks are solid for animals on the ground too: the herd slides round them, and a herd
+     * held up a while on its way somewhere settles to graze instead. (Birds in the air fly over.)
+     */
+    walkRound(herd, fromX, fromZ, dt)
+    {
+        if(herd.x === fromX && herd.z === fromZ || (herd.species === 'bird' && herd.moving))
+            return
+        // trees and rocks, and the walls of Grut's cave
+        const cave = (this.state.cave?.bodies ?? []).filter((b) => Math.abs(b.x - herd.x) < 4 && Math.abs(b.z - herd.z) < 4)
+        const bodies = [...(this.state.scenery?.bodiesNear(herd.x, herd.z, 2) ?? []), ...cave]
+        if(!bodies.length)
+            return
+        const step = slideAround(fromX, fromZ, herd.x, herd.z, BODIES[herd.species]?.radius ?? 0.4, bodies)
+        herd.x = step.x
+        herd.z = step.z
+        if(step.hit && herd.mode === 'walk')
+        {
+            herd.blocked = (herd.blocked ?? 0) + dt
+            if(herd.blocked > 2.5)
+            {
+                herd.mode = 'graze'
+                herd.timer = 2
+                herd.blocked = 0
+            }
+        }
+        else
+            herd.blocked = 0
+    }
+
     update()
     {
         const position = this.state.player.position.current
@@ -98,7 +129,10 @@ export default class Wildlife
 
         for(const herd of this.herds.values())
         {
+            const fromX = herd.x
+            const fromZ = herd.z
             stepHerd(herd, dt, player, this.elevation)
+            this.walkRound(herd, fromX, fromZ, dt)
 
             if(!this.spotted.has(herd.species) && Math.hypot(herd.x - player.x, herd.z - player.z) < spotDistance)
             {

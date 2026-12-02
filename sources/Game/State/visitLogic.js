@@ -16,8 +16,8 @@ export const VISIT = {
 // face (relative to the piece), the pose, and for sitting how high the seat is.
 export const SEATS = {
     bench: [
-        { lx: -0.4, lz: 0.05, face: 0, pose: 'sit', lift: 0.5 },
-        { lx: 0.4, lz: 0.05, face: 0, pose: 'sit', lift: 0.5 },
+        { lx: -0.4, lz: 0.05, face: 0, pose: 'sit', lift: 0.02 },
+        { lx: 0.4, lz: 0.05, face: 0, pose: 'sit', lift: 0.02 },
     ],
     planter: [{ lx: 0, lz: 0.95, face: Math.PI, pose: 'interact-right' }],
     lamp: [
@@ -27,7 +27,7 @@ export const SEATS = {
     chime: [{ lx: 0.2, lz: 1.1, face: Math.PI, pose: 'emote-yes' }],
     fence: [{ lx: 0, lz: 0.55, face: Math.PI, pose: 'idle' }],
     stones: [{ lx: 0, lz: 0.15, face: 0, pose: 'idle' }],
-    stool: [{ lx: 0, lz: 0, face: 0, pose: 'sit', lift: 0.36 }],
+    stool: [{ lx: 0, lz: 0, face: 0, pose: 'sit', lift: -0.14 }],
     table: [
         { lx: 0, lz: 0.9, face: Math.PI, pose: 'interact-right' },
         { lx: 0, lz: -0.9, face: 0, pose: 'interact-left' },
@@ -36,6 +36,18 @@ export const SEATS = {
     arch: [{ lx: 0, lz: 0, face: 0, pose: 'idle' }],
     birdbath: [{ lx: 0, lz: 0.9, face: Math.PI, pose: 'interact-left' }],
     well: [{ lx: 0.2, lz: 1.15, face: Math.PI, pose: 'interact-right' }],
+    signpost: [{ lx: 0, lz: 0.8, face: Math.PI, pose: 'idle' }],
+    scarecrow: [{ lx: 0, lz: 1.1, face: Math.PI, pose: 'emote-yes' }],
+    rug: [
+        { lx: -0.4, lz: 0, face: Math.PI / 2, pose: 'sit', lift: -0.5 },
+        { lx: 0.4, lz: 0, face: -Math.PI / 2, pose: 'sit', lift: -0.5 },
+    ],
+    toadstools: [
+        { lx: -0.45, lz: 0, face: 0, pose: 'sit', lift: -0.03 },
+        { lx: 0.45, lz: 0, face: 0, pose: 'sit', lift: -0.03 },
+    ],
+    rockpool: [{ lx: 0, lz: 1.05, face: Math.PI, pose: 'interact-left' }],
+    woodpile: [{ lx: 0, lz: 0.95, face: Math.PI, pose: 'pick-up' }],
 }
 
 // what a friend says on getting there (by piece)
@@ -52,6 +64,12 @@ export const ARRIVE_LINES = {
     arch: ['Smell those flowers.', 'Under the arch I go.', 'Lovely spot for a photo.'],
     birdbath: ['A robin was here a minute ago.', 'Fresh water for the birds.', 'Look, a feather!'],
     well: ['Wishing for sunshine.', 'Hellooo down there!', 'Fresh and cold.'],
+    signpost: ['Camp, that way. Home.', 'I’d have spelled it differently.', 'Good sturdy sign.'],
+    scarecrow: ['Boo! Ha, got you.', 'Evening, Mr. Scarecrow.', 'He never says much.'],
+    rug: ['Lovely spot for a picnic.', 'Pass the lemonade.', 'Cloud spotting, anyone?'],
+    toadstools: ['Comfier than it looks.', 'I feel like a pixie.', 'Spotty and cosy.'],
+    rockpool: ['I saw a little crab!', 'Cool on the toes.', 'The shells are so shiny.'],
+    woodpile: ['One more log for the fire.', 'Heave-ho.', 'Stacking it neat.'],
 }
 
 /** Where seat `index` of a built piece ({ x, z, turn, piece }) is in the world: { x, z, face, pose, lift }. */
@@ -87,7 +105,7 @@ export function pickVisit(pieces, free, taken, night, random = Math.random)
             if(!taken.has(`${piece.id}#${seat}`))
             {
                 // lamps after dark, and benches any time, are the favourites
-                const weight = piece.piece === 'lamp' ? (night ? 4 : 0.3) : piece.piece === 'bench' || piece.piece === 'table' ? 2 : 1
+                const weight = piece.piece === 'lamp' ? (night ? 4 : 0.3) : ['bench', 'table', 'rug', 'toadstools'].includes(piece.piece) ? 2 : 1
                 options.push({ piece, seat, weight })
             }
     if(!options.length)

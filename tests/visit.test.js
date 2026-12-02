@@ -28,7 +28,7 @@ describe('visits', () =>
         expect(turned.z).toBeCloseTo(10, 5)
         const bench = seatAt({ piece: 'bench', x: 0, z: 0, turn: 0 }, 1)
         expect(bench.pose).toBe('sit')
-        expect(bench.lift).toBeGreaterThan(0.3)
+        expect(Math.abs(bench.lift)).toBeLessThan(0.1) // the sit pose already sits at bench height
         expect(seatAt({ piece: 'bench', x: 0, z: 0, turn: 0 }, 5)).toBe(null)
     })
 

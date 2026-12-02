@@ -4,6 +4,7 @@ import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUt
 import View from '@/View/View.js'
 import State from '@/State/State.js'
 import { KINDS } from '@/State/cornersLogic.js'
+import { PIECES } from '@/State/buildLogic.js'
 import { glowSprite, glowTexture } from './glow.js'
 
 /**
@@ -181,7 +182,13 @@ export default class Corners
         const spots = [
             ...this.corners.corners.map((c) => [c.x, c.z, c.radius + 1.6]),
             ...this.corners.placed.filter((t) => !inCorners.has(t.id)).map((t) => [t.x, t.z, 1.1]),
+            // and under each piece the player built, so low ones (a stool, stepping stones) show
+            ...(this.state.builds?.built ?? []).map((p) => [p.x, p.z, (PIECES[p.piece]?.radius ?? 0.5) + 0.9]),
         ]
+        // only so many patches: the ones nearest the player get them
+        const [px, , pz] = this.state.player.position.current
+        spots.sort((a, b) => Math.hypot(a[0] - px, a[1] - pz) - Math.hypot(b[0] - px, b[1] - pz))
+        this.laidAt = { x: px, z: pz }
         for(const [i, patch] of patches.entries())
             patch.set(...(spots[i] ?? [0, 0, 0]))
         for(const kind of KINDS)
@@ -262,8 +269,12 @@ export default class Corners
             part.material.color.copy(part.colour).multiplyScalar(daylight)
 
         const corners = this.corners
-        const signature = `${corners.loose.length}:${corners.loose[0]?.id}:${corners.placed.length}:${corners.placed.at(-1)?.id}:${corners.carrying?.id}`
-        if(signature !== this.signature)
+        const builds = this.state.builds?.built ?? []
+        const signature = `${corners.loose.length}:${corners.loose[0]?.id}:${corners.placed.length}:${corners.placed.at(-1)?.id}:${corners.carrying?.id}:${builds.length}:${builds.at(-1)?.id}`
+        // walked a good way since: hand the grass patches to whatever is nearest now
+        const [wx, , wz] = this.state.player.position.current
+        const wandered = !this.laidAt || Math.hypot(wx - this.laidAt.x, wz - this.laidAt.z) > 25
+        if(signature !== this.signature || wandered)
         {
             this.signature = signature
             this.layOut()
@@ -279,7 +290,7 @@ export default class Corners
                 this.carried.add(new THREE.Mesh(part.geometry, part.bright ? new THREE.MeshBasicMaterial({ color: part.colour }) : this.material(part.colour)))
             this.carriedKind = kind
         }
-        this.carried.visible = !!kind
+        this.carried.visible = !!kind && !this.state.player.swimming
         if(kind)
         {
             const hands = this.hands(corners.winding > 0)

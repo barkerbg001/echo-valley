@@ -18,6 +18,8 @@ export default function TerrainMaterial()
             uFogTexture: { value: null },
             uFogBoost: { value: 0 },
             uWeatherLight: { value: 1 },
+            uPathMap: { value: (() => { const t = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); t.needsUpdate = true; return t })() }, // the trails (View/Trails.js)
+            uPathArea: { value: new THREE.Vector3(0, 0, 1) },
             uTime: { value: 0 },
             uGrassDistance: { value: null },
             uTexture: { value: null },

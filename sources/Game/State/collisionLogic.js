@@ -63,3 +63,36 @@ export function overlaps(x, z, radius, ox, oz, otherRadius)
     const reach = radius + otherRadius
     return (x - ox) * (x - ox) + (z - oz) * (z - oz) < reach * reach
 }
+
+/**
+ * Walk from (fromX, fromZ) towards (x, z) without passing through `obstacles`, sliding round
+ * whatever is in the way rather than stopping dead against it: the blocked part of the step turns
+ * along the side of the trunk (or rock), the way that keeps closest to the direction of travel.
+ * Returns { x, z, hit } like `resolve`.
+ */
+export function slideAround(fromX, fromZ, x, z, radius, obstacles, feet = 0)
+{
+    const first = resolve(x, z, radius, obstacles, feet)
+    if(!first.hit)
+        return first
+    const mx = x - fromX
+    const mz = z - fromZ
+    const step = Math.hypot(mx, mz)
+    if(step < 1e-6)
+        return first
+    let nx = first.x - first.hit.x
+    let nz = first.z - first.hit.z
+    const n = Math.hypot(nx, nz) || 1
+    nx /= n
+    nz /= n
+    // along the side, whichever way goes with the walk
+    let tx = -nz
+    let tz = nx
+    if(tx * mx + tz * mz < 0)
+    {
+        tx = -tx
+        tz = -tz
+    }
+    const slid = resolve(first.x + tx * step * 0.9, first.z + tz * step * 0.9, radius, obstacles, feet)
+    return { x: slid.x, z: slid.z, hit: first.hit }
+}

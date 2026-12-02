@@ -19,6 +19,12 @@ export const PIECES = {
     arch: { name: 'Flower arch', needs: { log: 2, flower: 3 }, radius: 0.9, height: 2.1, solid: false, about: 'Walk under it, through the flowers' },
     birdbath: { name: 'Birdbath', needs: { stone: 3, shell: 1 }, radius: 0.45, height: 0.8, solid: true, about: 'A splash for passing birds' },
     well: { name: 'Well', needs: { stone: 4, log: 1 }, radius: 0.8, height: 1.9, solid: true, about: 'With a little roof and a bucket' },
+    signpost: { name: 'Signpost', needs: { log: 1, stone: 1 }, radius: 0.25, height: 1.6, solid: true, about: 'Points the way home' },
+    scarecrow: { name: 'Scarecrow', needs: { log: 2, mushroom: 1 }, radius: 0.35, height: 1.9, solid: true, about: 'With a mushroom for a hat' },
+    rug: { name: 'Picnic rug', needs: { flower: 3 }, radius: 0.9, height: 0.05, solid: false, about: 'Somewhere to sit on the grass' },
+    toadstools: { name: 'Toadstool seats', needs: { mushroom: 3 }, radius: 0.75, height: 0.55, solid: true, about: 'Two big spotted seats' },
+    rockpool: { name: 'Rock pool', needs: { stone: 3, shell: 2 }, radius: 0.8, height: 0.3, solid: true, about: 'A tiny pool ringed with stones' },
+    woodpile: { name: 'Woodpile', needs: { log: 4 }, radius: 0.7, height: 0.8, solid: true, about: 'Logs stacked for the fire' },
 }
 export const PIECE_KINDS = Object.keys(PIECES)
 
@@ -157,6 +163,12 @@ export const BUILT_LINES = {
     arch: ['Oh, how pretty!', 'I feel like a bride walking under that.', 'The bees will love it.'],
     birdbath: ['The birds will be so pleased.', 'Grandpa Ned will want to see this.', 'Splish splash!'],
     well: ['A well! Proper water at last.', 'Make a wish!', 'I can hear it echo.'],
+    signpost: ['Now nobody gets lost.', 'Which way’s camp? Oh, that way!', 'Very official.'],
+    scarecrow: ['Ha! He looks just like Grut.', 'The crows won’t dare.', 'Nice hat.'],
+    rug: ['Picnic time!', 'Shoes off on the rug, please.', 'I’ll bring the sandwiches.'],
+    toadstools: ['Giant mushrooms! Can I sit on one?', 'Like something out of a story.', 'Spotty seats!'],
+    rockpool: ['A little pool! Any fish?', 'Look at the shells shine.', 'Paddling pool for the frogs.'],
+    woodpile: ['That’ll keep the fire going.', 'Neatly stacked!', 'Winter’s sorted.'],
 }
 
 /** A friend's line about a piece; `n` picks one (the build count, say). */

@@ -19,6 +19,8 @@ uniform float uFresnelScale;
 uniform float uFresnelPower;
 uniform vec3 uSunPosition;
 uniform float uWeatherLight;
+uniform sampler2D uPathMap; // the mountain trails: no grass on them
+uniform vec3 uPathArea;
 uniform vec3 uClearing; // x, z and radius of a trampled patch (the camp); radius 0: none
 uniform vec3 uClearingB; // and another (the floor of Grut's cave)
 uniform vec3 uPatches[16]; // little trampled patches under the corners and things set down at camp (radius 0: none)
@@ -88,6 +90,7 @@ void main()
     float slopeScale = smoothstep(remap(slope, 0.4, 0.5, 1.0, 0.0), 0.0, 1.0);
     float scale = distanceScale * slopeScale;
     scale *= smoothstep(0.02, 0.3, modelCenter.y); // no grass under the water
+    scale *= 1.0 - texture2D(uPathMap, (modelCenter.xz - uPathArea.xy) / uPathArea.z).r; // nor on the trails
     if(uClearing.z > 0.0)
         scale *= mix(0.12, 1.0, smoothstep(uClearing.z * 0.65, uClearing.z, distance(modelCenter.xz, uClearing.xy)));
     if(uClearingB.z > 0.0)

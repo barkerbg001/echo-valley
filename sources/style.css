@@ -3340,3 +3340,338 @@ html, body
 {
     display: none;
 }
+
+/* under the water: the view tinted blue-green, and a row of bubbles for breath */
+.ui .underwater-tint
+{
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgba(60, 150, 165, 0.3), rgba(10, 55, 75, 0.62));
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+}
+
+body.is-underwater .ui .underwater-tint
+{
+    opacity: 1;
+}
+
+.ui .breath
+{
+    position: absolute;
+    left: 50%;
+    top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    pointer-events: none;
+}
+
+.ui .breath[hidden]
+{
+    display: none;
+}
+
+.ui .breath span
+{
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffffff, rgba(190, 235, 245, 0.75) 45%, rgba(120, 200, 220, 0.4));
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.ui .breath span.is-gone
+{
+    opacity: 0;
+    transform: translateY(-8px) scale(0.6);
+}
+
+.ui .breath.is-low span:not(.is-gone)
+{
+    animation: breath-low 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes breath-low
+{
+    to { transform: scale(0.85); }
+}
+
+/* while the valley's ground is being grown: a soft veil rather than bare sky */
+.ui .valley-veil
+{
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#5f7f96, #3c5238 70%, #2c3a28);
+    opacity: 1;
+    transition: opacity 0.9s ease;
+    pointer-events: none;
+}
+
+.ui .valley-veil.is-hidden
+{
+    opacity: 0;
+}
+
+/* Options → Larger text: everything people read or press, a size larger */
+.ui.is-big-text .hud,
+.ui.is-big-text .hud-status,
+.ui.is-big-text .hud-compass,
+.ui.is-big-text .toasts,
+.ui.is-big-text .chat-bubble,
+.ui.is-big-text .carry-prompt,
+.ui.is-big-text .throw-prompt,
+.ui.is-big-text .talk-prompt,
+.ui.is-big-text .first-steps,
+.ui.is-big-text .hotbar,
+.ui.is-big-text .hotbar-name,
+.ui.is-big-text .breath,
+.ui.is-big-text .build-panel,
+.ui.is-big-text .build-bar,
+.ui.is-big-text .favour-card,
+.ui.is-big-text .favour-list,
+.ui.is-big-text .voice-card,
+.ui.is-big-text .help-panel,
+.ui.is-big-text .pause-menu,
+.ui.is-big-text .character-panel,
+.ui.is-big-text .title-screen,
+.ui.is-big-text .hud-sheet
+{
+    zoom: 1.2;
+}
+
+/* the hotbar's and build panel's little pictures (icons.js) */
+.ui .hotbar-slot .slot-icon,
+.ui .build-icon
+{
+    display: block;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.ui .hotbar-slot .slot-icon
+{
+    position: absolute;
+    inset: 5px;
+    text-align: center;
+}
+
+.ui .build-icon
+{
+    width: 32px;
+    height: 32px;
+    text-align: center;
+    line-height: 32px;
+}
+
+/* the title's Your valleys list */
+.ui .valleys-list
+{
+    margin: 6px 12px 10px;
+    padding: 0;
+    list-style: none;
+    max-height: min(52vh, 360px);
+    overflow-y: auto;
+}
+
+.ui .valley-row
+{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+}
+
+.ui .valley-row:nth-child(odd)
+{
+    background: rgba(255, 246, 230, 0.06);
+}
+
+.ui .valley-row.is-here
+{
+    box-shadow: inset 0 0 0 2px rgba(255, 224, 138, 0.6);
+}
+
+.ui .valley-info
+{
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.ui .valley-name,
+.ui .valley-name-input
+{
+    font-size: 15px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ui .valley-name-input
+{
+    padding: 3px 6px;
+    border: 1px solid rgba(255, 246, 230, 0.5);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.3);
+    color: inherit;
+    font-family: inherit;
+}
+
+.ui .valley-sub
+{
+    font-size: 12px;
+    opacity: 0.7;
+}
+
+.ui .valley-actions
+{
+    display: flex;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.ui .valley-actions button
+{
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 246, 230, 0.14);
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.ui .valley-actions .valley-play
+{
+    background: #f08a3c;
+    font-weight: 700;
+}
+
+.ui .valley-actions .valley-delete:disabled
+{
+    opacity: 0.35;
+    cursor: default;
+}
+
+.ui .valley-actions .valley-delete.is-sure
+{
+    background: #c0473a;
+}
+
+.ui .valley-empty
+{
+    padding: 14px 6px;
+    opacity: 0.75;
+}
+
+/* Your valleys on phones: a bottom sheet, sliding up from the bottom edge with a handle on top
+   (on a wider screen it stays a panel in the middle, like Credits) */
+.ui .valleys-backdrop
+{
+    display: none;
+}
+
+@media (pointer: coarse), (max-width: 640px)
+{
+    .ui .credits-panel.valleys-panel
+    {
+        top: auto;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(620px, 100vw);
+        max-height: min(78vh, 560px);
+        display: flex;
+        flex-direction: column;
+        padding: 14px 0 max(14px, env(safe-area-inset-bottom));
+        border-radius: 20px 20px 0 0;
+        box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.45);
+        animation: sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+    }
+
+    .ui .credits-panel.valleys-panel[hidden]
+    {
+        display: none;
+    }
+
+    /* the little handle at the top of the sheet */
+    .ui .credits-panel.valleys-panel::before
+    {
+        content: '';
+        align-self: center;
+        width: 42px;
+        height: 5px;
+        margin-bottom: 4px;
+        border-radius: 3px;
+        background: rgba(255, 246, 230, 0.35);
+    }
+
+    .ui .valleys-panel .valleys-list
+    {
+        flex: 1;
+        max-height: none;
+        min-height: 0;
+    }
+
+    /* the dimmed valley behind, while the sheet is up */
+    .ui .valleys-backdrop
+    {
+        position: absolute;
+        inset: 0;
+        background: rgba(10, 12, 10, 0.4);
+        animation: fade-in 0.2s ease both;
+    }
+
+    .ui .valleys-backdrop[hidden]
+    {
+        display: none;
+    }
+
+    .ui .valleys-backdrop:not([hidden])
+    {
+        display: block;
+    }
+}
+
+@keyframes sheet-up
+{
+    from { transform: translate(-50%, 100%); }
+    to { transform: translate(-50%, 0); }
+}
+
+@keyframes fade-in
+{
+    from { opacity: 0; }
+}
+
+@media (max-width: 640px)
+{
+    .ui .credits-panel.valleys-panel
+    {
+        border-radius: 18px 18px 0 0;
+    }
+
+    .ui .valley-row
+    {
+        flex-wrap: wrap;
+    }
+
+    .ui .valley-actions
+    {
+        width: 100%;
+    }
+
+    .ui .valley-actions button
+    {
+        flex: 1;
+        padding: 9px 8px;
+    }
+}

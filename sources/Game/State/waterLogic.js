@@ -16,6 +16,53 @@ export const WATER = {
 /** How deep the water is over ground at `ground` metres (0 on dry land). */
 export const depthAt = (ground) => (typeof ground === 'number' ? Math.max(0, WATER.level - ground) : 0)
 
+export const DIVE = {
+    down: 1.8, // metres a second, diving (holding crouch)
+    up: 2.4, // metres a second, swimming up (holding jump)
+    drift: 0.8, // metres a second, floating back up on its own
+    clear: 0.45, // metres kept above the lake bed
+    breath: 15, // seconds underwater before you float up for air (no harm: up you go)
+    refill: 5, // breath back per second at the surface
+    under: 0.5, // metres below the float line that count as underwater
+    dip: 0.14, // metres of sinking per metre a second of speed going in
+    dipMost: 1.8, // and at most this
+}
+
+/** A diver's state: { depth (metres below the float line), breath (seconds left), gasping }. */
+export const createDive = () => ({ depth: 0, breath: DIVE.breath, gasping: false })
+
+/** How far below the float line the bed is: how deep a dive can go here. */
+export const diveRoom = (ground) => (typeof ground === 'number' ? Math.max(0, (WATER.level - WATER.float) - (ground + DIVE.clear)) : 0)
+
+/**
+ * Advance a dive by `dt`: `down` (crouch held) dives, `up` (jump held) swims up, neither floats up
+ * slowly. Out of breath, you float up whatever you hold until you have caught it again.
+ */
+export function stepDive(dive, dt, { down = false, up = false, ground } = {})
+{
+    const room = diveRoom(ground)
+    if(dive.depth > DIVE.under)
+        dive.breath = Math.max(0, dive.breath - dt)
+    else
+        dive.breath = Math.min(DIVE.breath, dive.breath + DIVE.refill * dt)
+    if(dive.breath <= 0)
+        dive.gasping = true
+    else if(dive.gasping && dive.breath >= DIVE.breath * 0.6)
+        dive.gasping = false
+    let speed = -DIVE.drift
+    if(dive.gasping)
+        speed = -DIVE.up
+    else if(down)
+        speed = DIVE.down
+    else if(up)
+        speed = -DIVE.up
+    dive.depth = Math.min(room, Math.max(0, dive.depth + speed * dt))
+    return dive
+}
+
+/** Going into deep water fast (falling, jumping in): how far you sink before bobbing back up. */
+export const dipFor = (speed) => Math.min(DIVE.dipMost, Math.abs(speed) * DIVE.dip)
+
 /** 'dry', 'wade' or 'swim', for ground at `ground` metres. */
 export function waterMode(ground)
 {

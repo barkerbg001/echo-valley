@@ -237,3 +237,17 @@ export function jumpSettings(letter, defaults)
         bounce: q.bounce ?? 0,
     }
 }
+
+/** The two robots hover: they float a little off the ground, legs hanging still, bobbing gently. */
+export const HOVER = { lift: 0.4, bob: 0.06, speed: 2.4 }
+export const hovers = (letter) => letter === 'g' || letter === 'h'
+
+/**
+ * A clip for a hovering character: the same, without the legs (and without the walk's bounce),
+ * so they glide rather than stride. Clips are three.js AnimationClips; returns a new one.
+ */
+export function hoverClip(clip)
+{
+    const tracks = clip.tracks.filter((track) => !track.name.startsWith('leg-') && track.name !== 'root.position')
+    return new clip.constructor(clip.name, clip.duration, tracks)
+}

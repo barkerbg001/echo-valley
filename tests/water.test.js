@@ -1,6 +1,6 @@
 // Water: dry land, wading and swimming; floating at the surface; slower through water.
 import { describe, it, expect } from 'vitest'
-import { WATER, depthAt, waterMode, floorFor, waterSpeeds } from '../sources/Game/State/waterLogic.js'
+import { WATER, DIVE, depthAt, waterMode, floorFor, waterSpeeds, createDive, stepDive, diveRoom, dipFor } from '../sources/Game/State/waterLogic.js'
 import { terrainSampler } from '../sources/Game/State/campLogic.js'
 
 describe('water', () =>
@@ -56,5 +56,51 @@ describe('water', () =>
                 wet++
         }
         expect(wet).toBeGreaterThanOrEqual(4)
+    })
+})
+
+describe('diving', () =>
+{
+    const deep = -20
+    const run = (dive, seconds, input) => { for(let i = 0; i < seconds * 20; i++) stepDive(dive, 0.05, input); return dive }
+
+    it('dives while crouch is held, swims up with jump, and floats up on its own', () =>
+    {
+        const dive = run(createDive(), 2, { down: true, ground: deep })
+        expect(dive.depth).toBeCloseTo(DIVE.down * 2, 1)
+        const held = dive.depth
+        run(dive, 0.5, { ground: deep })
+        expect(dive.depth).toBeLessThan(held) // drifting up
+        run(dive, 2, { up: true, ground: deep })
+        expect(dive.depth).toBe(0)
+    })
+
+    it('never goes through the lake bed, nor dives in the shallows', () =>
+    {
+        const dive = run(createDive(), 5, { down: true, ground: -3 })
+        expect(dive.depth).toBeCloseTo(diveRoom(-3), 5)
+        expect(WATER.level - WATER.float - dive.depth).toBeGreaterThan(-3)
+        expect(diveRoom(-1.2)).toBe(0)
+        expect(diveRoom(undefined)).toBe(0)
+    })
+
+    it('runs out of breath after a while and floats up for air, unharmed', () =>
+    {
+        const dive = run(createDive(), DIVE.breath + 1, { down: true, ground: -8 })
+        expect(dive.gasping).toBe(true)
+        const deepest = dive.depth
+        run(dive, 1, { down: true, ground: -8 })
+        expect(dive.depth).toBeLessThan(deepest) // up, whatever is held
+        run(dive, 10, { ground: -8 })
+        expect(dive.depth).toBe(0)
+        expect(dive.gasping).toBe(false)
+        expect(dive.breath).toBeGreaterThan(DIVE.breath * 0.6)
+    })
+
+    it('sinks a little going in fast, more the faster, never too far', () =>
+    {
+        expect(dipFor(2)).toBeLessThan(dipFor(8))
+        expect(dipFor(100)).toBe(DIVE.dipMost)
+        expect(dipFor(-8)).toBe(dipFor(8))
     })
 })

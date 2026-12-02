@@ -16,7 +16,7 @@ export function setUpGamepad(game, menu, notify)
     let usingPad = false
     let padJump = false // the jump being held is the pad's
     let last = performance.now()
-    const setBy = { forward: false, backward: false, strafeLeft: false, strafeRight: false, boost: false }
+    const setBy = { forward: false, backward: false, strafeLeft: false, strafeRight: false, boost: false, crouch: false }
 
     const showGlyphs = (pad) =>
     {
@@ -39,7 +39,7 @@ export function setUpGamepad(game, menu, notify)
             const element = document.querySelector(selector)
             return element && !element.hidden && element.offsetParent !== null ? element : null
         }
-        return visible('.credits-panel') ?? visible('.character-panel') ?? visible('.pause-menu .pause-page:not([hidden])')
+        return visible('.valleys-panel') ?? visible('.credits-panel:not(.valleys-panel)') ?? visible('.character-panel') ?? visible('.pause-menu .pause-page:not([hidden])')
             ?? visible('.postcard-panel') ?? visible('.share-panel') ?? visible('.finale-card') ?? visible('.stone-panel')
             ?? visible('.title-screen') ?? visible('.favour-card') ?? visible('.build-panel')
     }
@@ -132,7 +132,7 @@ export function setUpGamepad(game, menu, notify)
         }
 
         // playing: walk, run, look, jump, talk, carry
-        const want = { forward: state.move.forward, backward: state.move.backward, strafeLeft: state.move.left, strafeRight: state.move.right, boost: state.move.run }
+        const want = { forward: state.move.forward, backward: state.move.backward, strafeLeft: state.move.left, strafeRight: state.move.right, boost: state.move.run, crouch: state.down.has('lt') }
         for(const [name, on] of Object.entries(want))
         {
             if(on && !keys[name])

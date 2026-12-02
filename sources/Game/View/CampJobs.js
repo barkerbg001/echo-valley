@@ -128,6 +128,18 @@ export default class CampJobs
         })
     }
 
+    /** Where Suki's left hand is now (the end of her arm in her drawn model), or null. */
+    kiteHand(kiter)
+    {
+        const root = kiter && this.view.wanderers?.drawn.get(kiter.id)?.root
+        const arm = root?.getObjectByName('arm-left')
+        if(!arm)
+            return null
+        root.updateMatrixWorld(true)
+        const hand = arm.localToWorld(new THREE.Vector3(0.2, -1, 0))
+        return [hand.x, hand.y, hand.z]
+    }
+
     setKite()
     {
         const kite = new THREE.Group()
@@ -186,7 +198,8 @@ export default class CampJobs
         if(flying)
         {
             const kiter = [...this.state.wanderers.people.values()].find((p) => p.resident && p.settled && p.character === 'n')
-            const from = kiter ? [kiter.x, this.ground(kiter.x, kiter.z) + 1, kiter.z] : [this.camp.x, this.camp.y + 1, this.camp.z]
+            // the string runs from Suki's raised hand (the tip of her arm), not her middle
+            const from = this.kiteHand(kiter) ?? (kiter ? [kiter.x, this.ground(kiter.x, kiter.z) + 1.3, kiter.z] : [this.camp.x, this.camp.y + 1.3, this.camp.z])
             const x = this.camp.x + Math.sin(t * 0.21) * 6 + 4
             const z = this.camp.z + Math.cos(t * 0.17) * 5 - 3
             const y = this.camp.y + 17 + Math.sin(t * 0.6) * 1.5

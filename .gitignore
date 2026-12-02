@@ -11,3 +11,9 @@ audio-preview/
 # Original worker extracted from git by tests/generation.test.js
 tests/.original/
 release/
+
+# research and internal notes live outside the repo (../echo-valley-private)
+reports/
+research_notes/
+STORE_READINESS_REPORT.md
+docs/GAME_DESIGN.md

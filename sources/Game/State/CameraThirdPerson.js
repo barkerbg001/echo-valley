@@ -74,6 +74,47 @@ export default class CameraThirdPerson
         this.active = false
     }
 
+    /** How far out the camera can go along its line from the player before it is inside a tree. */
+    clearOfTrees(theta, phi, distance)
+    {
+        const chunks = this.state.chunks
+        const camp = this.state.camp
+        const sx = Math.sin(phi) * Math.sin(theta)
+        const sy = Math.cos(phi)
+        const sz = Math.sin(phi) * Math.cos(theta)
+        const fx = this.focus[0]
+        const fy = this.focus[1] - this.aboveOffset
+        const fz = this.focus[2]
+        const tree = camp?.tree
+        const treeGround = tree ? chunks.getElevationForPosition(tree.x, tree.z) : null
+        const trunks = this.state.scenery?.bodiesNear(fx, fz, distance) ?? []
+        for(let t = 1; t <= distance; t += 0.25)
+        {
+            const x = fx + sx * t
+            const y = fy + sy * t
+            const z = fz + sz * t
+            if(tree && typeof treeGround === 'number')
+            {
+                const h = y - treeGround
+                const across = Math.hypot(x - tree.x, z - tree.z)
+                // the branches: a cone from 1.8 m up, 2.6 m wide at the bottom, to a point at 10.7 m
+                const spread = h < 1.8 ? 0.45 : h < 10.7 ? 0.45 + 2.6 * (1 - (h - 1.8) / 8.9) : 0
+                if(across < spread + 0.3)
+                    return Math.max(1.5, t - 0.4)
+            }
+            for(const body of trunks)
+            {
+                if(body.radius > 0.2 && Math.hypot(x - body.x, z - body.z) < body.radius + 0.25)
+                {
+                    const ground = chunks.getElevationForPosition(body.x, body.z)
+                    if(typeof ground === 'number' && y - ground < Math.min(body.height, 4))
+                        return Math.max(1.5, t - 0.4)
+                }
+            }
+        }
+        return distance
+    }
+
     update()
     {
         if(!this.active)
@@ -114,6 +155,9 @@ export default class CameraThirdPerson
                 limit = Math.min(limit, headroom / Math.cos(phi))
             limit = Math.max(1.5, limit)
         }
+        // never inside the camp's tall pine (its trunk and the cone of its branches) or a tree trunk:
+        // the camera comes in towards the player instead
+        limit = Math.min(limit, this.clearOfTrees(theta, phi, distance))
         // eased both ways, so walking in or out of the cave never makes the camera jump
         const reach = Math.min(limit, distance)
         this.squeeze = damp(this.squeeze ?? reach, reach, 8, Math.min(dt, 0.1))
@@ -134,7 +178,8 @@ export default class CameraThirdPerson
             const x = this.focus[0] + (this.position[0] - this.focus[0]) * t
             const z = this.focus[2] + (this.position[2] - this.focus[2]) * t
             const terrain = chunks.getElevationForPosition(x, z)
-            const ground = typeof terrain === 'number' ? Math.max(terrain, 0.25) : terrain // the water's surface too
+            // the water's surface too, unless the player is down there swimming
+            const ground = typeof terrain === 'number' && !this.state.player.underwater ? Math.max(terrain, 0.25) : terrain
             const y = this.focus[1] + (this.position[1] - this.focus[1]) * t
             if(typeof ground === 'number')
                 need = Math.max(need, (ground + ORBIT.clearance - y) / t)

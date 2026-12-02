@@ -208,6 +208,93 @@ function thunder() {
   return normalise(out, 0.8);
 }
 
+/** Going into deep water: a burst of spray falling away, then a few droplets. */
+function splash() {
+  const sr = 22050;
+  const dur = 1;
+  const r = rng(171);
+  const s = { low: 0, band: 0, high: 0 };
+  const out = new Float32Array(Math.round(sr * dur));
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    svf(s, white(r), 3200 * Math.exp(-t * 3) + 500, 0.7, sr);
+    out[i] = s.band * Math.min(1, t / 0.008) * Math.exp(-t / 0.22);
+  }
+  // droplets: little falling blips in the tail
+  for (const [at, f] of [[0.28, 1900], [0.41, 1500], [0.52, 2300], [0.66, 1700]]) {
+    const start = Math.round(at * sr);
+    for (let i = 0; i < sr * 0.06 && start + i < out.length; i++) {
+      const t = i / sr;
+      out[start + i] += 0.35 * Math.sin(TAU * f * (1 + t * 6) * t) * Math.exp(-t / 0.015);
+    }
+  }
+  return normalise(out, 0.7);
+}
+
+/** A throw: air rushing past, rising. */
+function whoosh() {
+  const sr = 22050;
+  const dur = 0.38;
+  const r = rng(181);
+  const s = { low: 0, band: 0, high: 0 };
+  const out = new Float32Array(Math.round(sr * dur));
+  for (let i = 0; i < out.length; i++) {
+    const u = i / out.length;
+    svf(s, white(r), 700 + 2200 * u, 0.5, sr);
+    out[i] = s.band * Math.sin(Math.PI * u) ** 1.5;
+  }
+  return normalise(out, 0.55);
+}
+
+/** Building: a hollow wooden knock (twice, as if tapped into place). */
+function knock() {
+  const sr = 22050;
+  const dur = 0.42;
+  const r = rng(191);
+  const out = new Float32Array(Math.round(sr * dur));
+  for (const [at, pitch] of [[0, 1], [0.15, 1.18]]) {
+    const start = Math.round(at * sr);
+    for (let i = 0; start + i < out.length; i++) {
+      const t = i / sr;
+      const body = Math.sin(TAU * 190 * pitch * t) * Math.exp(-t / 0.06) + 0.6 * Math.sin(TAU * 470 * pitch * t) * Math.exp(-t / 0.03);
+      const click = white(r) * Math.exp(-t / 0.004) * 0.5;
+      out[start + i] += body + click;
+    }
+  }
+  return normalise(out, 0.75);
+}
+
+/** Diving under: a few bubbles rising. */
+function bubble() {
+  const sr = 22050;
+  const dur = 0.7;
+  const out = new Float32Array(Math.round(sr * dur));
+  for (const [at, f] of [[0, 380], [0.17, 520], [0.31, 450], [0.46, 640]]) {
+    const start = Math.round(at * sr);
+    let phase = 0;
+    for (let i = 0; i < sr * 0.09 && start + i < out.length; i++) {
+      const t = i / sr;
+      phase += TAU * f * (1 + t * 14) / sr;
+      out[start + i] += Math.sin(phase) * Math.min(1, t / 0.004) * Math.exp(-t / 0.03);
+    }
+  }
+  return normalise(out, 0.55);
+}
+
+/** Something small dropping into water: a pitch falling away. */
+function plop() {
+  const sr = 22050;
+  const dur = 0.32;
+  const out = new Float32Array(Math.round(sr * dur));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    phase += TAU * (260 + 900 * Math.exp(-t / 0.03)) / sr;
+    out[i] = Math.sin(phase) * Math.min(1, t / 0.003) * Math.exp(-t / 0.08);
+  }
+  return normalise(out, 0.6);
+}
+
 const NOTE = (n) => 440 * 2 ** ((n - 69) / 12); // MIDI note number → Hz
 
 /** Background music: sixteen bars of slow pads with a sparse plucked melody; everything wraps round the end, so it loops. */
@@ -356,6 +443,7 @@ function festival() {
 const MONO = {
   wind: [wind, 22050, true], surf: [surf, 22050, true], rain: [rain, 32000, true], forest: [forest, 32000, true], town: [town, 22050, true], car: [car, 22050, true],
   descend: [descend, 22050, false], thunder: [thunder, 22050, false],
+  splash: [splash, 22050, false], whoosh: [whoosh, 22050, false], knock: [knock, 22050, false], bubble: [bubble, 22050, false], plop: [plop, 22050, false],
 };
 
 export const SYNTH_CLIPS = [...Object.keys(MONO), 'music', 'festival'];

@@ -10,13 +10,17 @@ import { unit } from './weatherTimeline.js'
 export const SCENERY_CELL = 36 // metres
 export const FLOWER_COLOURS = ['#ffd84d', '#ff8fb1', '#ffffff', '#b58cff', '#ff7a4d', '#7ec8ff']
 
-/** Solid kinds, and the size of the body each has (scaled by the item's scale). */
+/**
+ * Solid kinds, and the size of the body each has (scaled by the item's scale): matched to the
+ * KayKit models drawn near the player (natureKit.js), measured at the foot of the trunk, so you
+ * bump into the bark rather than walking into it.
+ */
 export const BODY = {
-    pine: { radius: 0.35, height: 9 },
-    oak: { radius: 0.4, height: 9 },
-    birch: { radius: 0.25, height: 9 },
-    rock: { radius: 0.85, height: 1.1 },
-    stone: { radius: 0.45, height: 2.6 },
+    pine: { radius: 0.33, height: 9 },
+    oak: { radius: 0.65, height: 9 },
+    birch: { radius: 0.3, height: 9 },
+    rock: { radius: 1.15, height: 1.1 },
+    stone: { radius: 1.1, height: 2.6 },
     log: { radius: 0.5, height: 0.6 },
 }
 
@@ -30,8 +34,8 @@ export function steepness(elevation, x, z, reach = 2)
     return Math.hypot(dx, dz)
 }
 
-/** Whether (x, z) is clear of everything in `avoid` ([{ x, z, r }]). */
-const clear = (avoid, x, z, pad = 0) => avoid.every((a) => Math.hypot(a.x - x, a.z - z) > a.r + pad)
+/** Whether (x, z) is clear of everything in `avoid`: circles ({ x, z, r }), or ({ near(x, z, pad) }). */
+const clear = (avoid, x, z, pad = 0) => avoid.every((a) => (a.near ? !a.near(x, z, pad) : Math.hypot(a.x - x, a.z - z) > a.r + pad))
 
 /**
  * The scenery in cell (cx, cz): [{ id, kind, x, y, z, scale, turn, colour, lean }]. `elevation` is

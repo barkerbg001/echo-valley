@@ -6,11 +6,15 @@ import View from '@/View/View.js'
 import State from '@/State/State.js'
 import { flipAngle } from '@/State/jumpLogic.js'
 import { profile } from '@/characterProfiles.js'
+import { hovers, hoverClip, HOVER } from '@/characterProfiles.js'
 
 /**
  * The player: one of Kenney's Blocky Characters (CC0, public/characters/), animated by how it
  * moves: idle when standing, walking, running; a forward flip on the double jump.
  */
+// radians the body tips forward to swim along (and to dive, and to rise); metres it rises at the surface
+const Swim = { TILT: 1.2, DIVE: 1.95, RISE: 0.7, LIFT: 0.15 }
+
 export default class Player
 {
     static CHARACTERS = 'abcdefghijklmnopqr'.split('')
@@ -117,19 +121,28 @@ export default class Player
 
         this.mixer = new THREE.AnimationMixer(this.model)
         this.actions = {}
-        for(const clip of gltf.animations)
+        // the robots hover: their walk and run glide, legs hanging still
+        const floating = hovers(letter)
+        const clips = gltf.animations.map((clip) => (floating && ['walk', 'sprint'].includes(clip.name) ? hoverClip(clip) : clip))
+        for(const clip of clips)
             this.actions[clip.name] = this.mixer.clipAction(clip)
         // carrying something: standing, walking and running keep their legs and head, with the
         // arms held out in front (the holding pose), so the thing sits in the character's hands
-        const hold = gltf.animations.find((clip) => clip.name === 'holding-both')
+        const hold = clips.find((clip) => clip.name === 'holding-both')
         for(const name of hold ? ['idle', 'walk', 'sprint'] : [])
         {
-            const base = gltf.animations.find((clip) => clip.name === name)
+            const base = clips.find((clip) => clip.name === name)
             if(!base)
                 continue
             const tracks = [...base.tracks.filter((track) => !track.name.startsWith('arm-')), ...hold.tracks.map((track) => track.clone())]
             this.actions[`${name}+carry`] = this.mixer.clipAction(new THREE.AnimationClip(`${name}+carry`, base.duration, tracks))
         }
+        // swimming: the Blocky Characters have no swim clips, so two are made from their own parts
+        this.actions.swim = this.mixer.clipAction(this.swimClip('swim'))
+        this.actions.tread = this.mixer.clipAction(this.swimClip('tread'))
+        this.actions.sink = this.mixer.clipAction(this.swimClip('sink'))
+        this.modelBase = this.model.position.y
+        this.tilt = 0
         this.current = null
         this.still = 0 // seconds standing still
         this.gesture = null // { name, until } a one-off animation playing now
@@ -137,6 +150,57 @@ export default class Player
 
         this.pivot.add(this.model)
         this.character = letter
+    }
+
+    /**
+     * A swimming clip built from the model's rest pose: 'swim' is a front crawl (the arms turning
+     * over one after the other, the legs fluttering, the head up to see ahead, for a body tipped
+     * forward along the water); 'tread' is treading water upright (arms sculling out to the sides,
+     * a slow kick).
+     */
+    swimClip(kind)
+    {
+        const X = new THREE.Vector3(1, 0, 0)
+        const Z = new THREE.Vector3(0, 0, 1)
+        const rest = (name) => this.model.getObjectByName(name)?.quaternion.clone() ?? new THREE.Quaternion()
+        const duration = kind === 'swim' ? 1.2 : kind === 'sink' ? 2.4 : 2
+        const steps = 16
+        const times = Array.from({ length: steps + 1 }, (_, i) => (i / steps) * duration)
+        const track = (name, axis, angle) =>
+        {
+            const base = rest(name)
+            const values = []
+            for(const t of times)
+                values.push(...base.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle(t / duration))).toArray())
+            return new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, values)
+        }
+        const turn = Math.PI * 2
+        const tracks = kind === 'sink'
+            ? [
+                // sinking: arms drifting up overhead, waving slowly, legs trailing
+                track('arm-right', X, (u) => Math.PI * 0.82 + Math.sin(u * turn) * 0.18),
+                track('arm-left', X, (u) => Math.PI * 0.82 - Math.sin(u * turn) * 0.18),
+                track('leg-right', X, (u) => 0.12 + Math.sin(u * turn) * 0.1),
+                track('leg-left', X, (u) => -0.05 - Math.sin(u * turn) * 0.1),
+                track('head', X, () => -0.25),
+            ]
+            : kind === 'swim'
+            ? [
+                // each arm all the way round (down, back, over the head, forward into the water), half a turn apart
+                track('arm-right', X, (u) => u * turn),
+                track('arm-left', X, (u) => u * turn + Math.PI),
+                // a quick flutter kick, two beats to each stroke
+                track('leg-right', X, (u) => Math.sin(u * turn * 2) * 0.35),
+                track('leg-left', X, (u) => -Math.sin(u * turn * 2) * 0.35),
+                track('head', X, () => -0.85),
+            ]
+            : [
+                track('arm-right', Z, (u) => -0.9 + Math.sin(u * turn) * 0.3),
+                track('arm-left', Z, (u) => 0.9 - Math.sin(u * turn) * 0.3),
+                track('leg-right', X, (u) => Math.sin(u * turn) * 0.25),
+                track('leg-left', X, (u) => -Math.sin(u * turn) * 0.25),
+            ]
+        return new THREE.AnimationClip(kind, duration, tracks)
     }
 
     /**
@@ -178,6 +242,9 @@ export default class Player
             playerState.position.current[1],
             playerState.position.current[2]
         )
+        // a robot floats a little off the ground, bobbing (not in the water, where it swims)
+        if(hovers(this.character) && !playerState.swimming)
+            this.group.position.y += HOVER.lift + Math.sin(this.state.time.elapsed * HOVER.speed) * HOVER.bob
 
         if(!this.model)
             return
@@ -194,10 +261,14 @@ export default class Player
         const now = this.state.time.elapsed
         if(playerState.swimming && !(this.gesture && now < this.gesture.until))
         {
-            // swimming: a slow paddle (the run's arm pumping, unhurried) or treading water
+            // swimming: a front crawl along the water, or treading water upright
             this.gesture = null
             this.still = 0
-            this.play(groundSpeed > 0.3 ? 'sprint' : 'idle')
+            const vy = playerState.verticalSpeed ?? 0
+            if(playerState.underwater && vy < -0.4 && groundSpeed < 0.3)
+                this.play('sink') // going down, arms up
+            else
+                this.play(groundSpeed > 0.3 ? 'swim' : 'tread')
         }
         else if(moving && this.gesture?.overMoving && now < this.gesture.until)
         {
@@ -237,9 +308,20 @@ export default class Player
         if(this.current?.startsWith('walk'))
             this.actions[this.current].timeScale = Math.max(0.6, groundSpeed / playerState.inputSpeed) * 1.1
         if(this.current?.startsWith('sprint'))
-            this.actions[this.current].timeScale = playerState.swimming ? 0.55 : Math.max(0.8, groundSpeed / playerState.inputBoostSpeed) * 1.1
+            this.actions[this.current].timeScale = Math.max(0.8, groundSpeed / playerState.inputBoostSpeed) * 1.1
+        if(this.current === 'swim')
+            this.actions.swim.timeScale = Math.max(0.7, groundSpeed / Math.max(0.1, playerState.inputSpeed))
+        // swimming along: the body tips forward round the waist to lie along the water (head and
+        // shoulders out), and rights itself to tread water or step out
+        // head down to dive, head up to rise, flat along the surface otherwise
+        const vy = playerState.verticalSpeed ?? 0
+        const lying = this.current !== 'swim' ? 0 : vy < -0.4 ? Swim.DIVE : vy > 0.4 && playerState.underwater ? Swim.RISE : Swim.TILT
+        this.tilt += (lying - this.tilt) * Math.min(1, this.state.time.delta * 6)
+        this.model.rotation.x = this.tilt
+        this.model.position.y = this.modelBase * Math.cos(this.tilt) + Math.min(1, this.tilt / Swim.TILT) * (playerState.underwater ? 0 : Swim.LIFT)
+        this.model.position.z = this.modelBase * Math.sin(this.tilt)
         // bobbing gently while afloat
-        if(playerState.swimming)
+        if(playerState.swimming && !playerState.underwater)
             this.group.position.y += Math.sin(now * 2.2) * 0.05
 
         this.mixer.update(this.state.time.delta)

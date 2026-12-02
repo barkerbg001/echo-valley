@@ -15,6 +15,7 @@ export const DEFAULTS = Object.freeze({
     mouseLook: true, // click the valley once, then the camera follows the mouse (Esc frees it); off: drag to look
     hudAll: false, // keep every count on screen, not only when it changes
     controlHints: true, // a small hint for each control until it is tried (the full list is in the menu)
+    bigText: false, // everything on screen a size larger: words, buttons, cards and the hotbar
 })
 
 /** The range each number may take. */
@@ -38,7 +39,7 @@ export function readSettings(raw, oldMuted = null)
     for(const [name, [min, max]] of Object.entries(RANGES))
         if(typeof saved[name] === 'number' && Number.isFinite(saved[name]))
             out[name] = Math.min(max, Math.max(min, saved[name]))
-    for(const name of ['muted', 'invert', 'calm', 'mouseLook', 'hudAll', 'controlHints'])
+    for(const name of ['muted', 'invert', 'calm', 'mouseLook', 'hudAll', 'controlHints', 'bigText'])
         if(typeof saved[name] === 'boolean')
             out[name] = saved[name]
     return out

@@ -8,6 +8,7 @@ import { SPAWN_RADIUS, DESPAWN_RADIUS, wanderersAround, createWanderer, stepWand
 import { campSpot } from './favoursLogic.js'
 import { hash } from './weatherTimeline.js'
 import { profile } from '@/characterProfiles.js'
+import { slideAround, BODIES } from './collisionLogic.js'
 
 /**
  * The other people out walking near the player. Like the herds, they appear as their home cell
@@ -110,6 +111,36 @@ export default class Wanderers
                 this.people.delete(id)
     }
 
+    /**
+     * Trees and rocks are solid for people too: a step that would go into a trunk slides round it
+     * instead. Someone stuck a while (their stroll's end is behind a tree) picks somewhere else.
+     */
+    walkRound(person, fromX, fromZ, dt)
+    {
+        if(person.x === fromX && person.z === fromZ)
+            return
+        // trees and rocks, and the walls of Grut's cave
+        const cave = (this.state.cave?.bodies ?? []).filter((b) => Math.abs(b.x - person.x) < 4 && Math.abs(b.z - person.z) < 4)
+        const bodies = [...(this.state.scenery?.bodiesNear(person.x, person.z, 2) ?? []), ...cave]
+        if(!bodies.length)
+            return
+        const step = slideAround(fromX, fromZ, person.x, person.z, BODIES.person.radius, bodies)
+        person.x = step.x
+        person.z = step.z
+        if(step.hit && person.mode === 'walk')
+        {
+            person.blocked = (person.blocked ?? 0) + dt
+            if(person.blocked > 2.5)
+            {
+                person.mode = 'idle'
+                person.timer = 1
+                person.blocked = 0
+            }
+        }
+        else
+            person.blocked = 0
+    }
+
     update()
     {
         const position = this.state.player.position.current
@@ -127,7 +158,10 @@ export default class Wanderers
         {
             const was = person.mode
             const travelling = !!person.goal
+            const fromX = person.x
+            const fromZ = person.z
             stepWanderer(person, dt, player, this.elevation)
+            this.walkRound(person, fromX, fromZ, dt)
             if(person.mode === 'greet' && was !== 'greet')
                 this.events.emit('greet', person)
             if(travelling && person.settled)

@@ -113,6 +113,49 @@ export default class Builds
                 [new THREE.ConeGeometry(0.95, 0.5, 4).rotateY(Math.PI / 4).translate(0, 1.95, 0), '#9a4a3a'],
                 [new THREE.CylinderGeometry(0.1, 0.08, 0.16, 6).translate(0.15, 1.05, 0), wood],
             ]
+            case 'signpost': return [
+                [new THREE.DodecahedronGeometry(0.22, 0).scale(1, 0.5, 1).translate(0, 0.08, 0), grey],
+                [post(0.05, 1.55, 0, 0), wood],
+                [box(0.7, 0.2, 0.05, 0.22, 1.25, 0), pale],
+                [new THREE.ConeGeometry(0.1, 0.16, 3).rotateZ(-Math.PI / 2).translate(0.64, 1.35, 0), pale],
+                [box(0.6, 0.18, 0.05, -0.18, 0.98, 0.03), pale],
+            ]
+            case 'scarecrow': return [
+                [post(0.05, 1.5, 0, 0), wood],
+                [box(1.1, 0.07, 0.07, 0, 1.15, 0), wood],
+                [box(0.42, 0.55, 0.22, 0, 0.85, 0), '#6f8f5a'],
+                [new THREE.SphereGeometry(0.17, 6, 5).translate(0, 1.6, 0), '#e8d39a'],
+                [new THREE.SphereGeometry(0.28, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.7, 0), '#d9534f'],
+                [box(0.12, 0.2, 0.12, -0.55, 1.08, 0), '#e8d39a'],
+                [box(0.12, 0.2, 0.12, 0.55, 1.08, 0), '#e8d39a'],
+            ]
+            case 'rug': return [
+                [box(1.6, 0.03, 1.1, 0, 0.01, 0), '#e8b0b8'],
+                ...[-0.6, -0.2, 0.2, 0.6].map((x) => [box(0.2, 0.035, 1.1, x, 0.01, 0), '#fff2f0']),
+                [new THREE.CylinderGeometry(0.16, 0.13, 0.14, 6).translate(0.45, 0.04, 0.3), '#b07a45'],
+            ]
+            case 'toadstools': return [-0.45, 0.45].flatMap((x, i) => [
+                [new THREE.CylinderGeometry(0.13, 0.16, 0.45, 6).translate(x, 0.225, 0), '#f3ead8'],
+                [new THREE.CylinderGeometry(0.34 + i * 0.03, 0.36 + i * 0.03, 0.1, 8).translate(x, 0.5, 0), i ? '#d9534f' : '#c9763a'],
+                [new THREE.IcosahedronGeometry(0.05, 0).translate(x + 0.12, 0.56, 0.1), '#ffffff'],
+                [new THREE.IcosahedronGeometry(0.04, 0).translate(x - 0.1, 0.56, -0.08), '#ffffff'],
+            ])
+            case 'rockpool': return [
+                [new THREE.CylinderGeometry(0.55, 0.55, 0.03, 10).translate(0, 0.08, 0), '#7fc6dc'],
+                ...Array.from({ length: 8 }, (_, i) =>
+                {
+                    const a = (i / 8) * Math.PI * 2
+                    return [new THREE.DodecahedronGeometry(0.2, 0).scale(1, 0.6, 1).translate(Math.sin(a) * 0.66, 0.1, Math.cos(a) * 0.66), i % 2 ? grey : '#b3b0a6']
+                }),
+                [new THREE.ConeGeometry(0.06, 0.12, 5).rotateZ(Math.PI / 2).translate(0.2, 0.12, 0.1), '#f4c9b8'],
+                [new THREE.ConeGeometry(0.05, 0.1, 5).rotateZ(Math.PI / 2).translate(-0.15, 0.12, -0.15), '#f8e0d0'],
+            ]
+            case 'woodpile': return [
+                ...[[-0.3, 0.12], [0, 0.12], [0.3, 0.12], [-0.15, 0.36], [0.15, 0.36], [0, 0.6]].map(([x, y]) =>
+                    [new THREE.CylinderGeometry(0.13, 0.13, 1.1, 7).rotateX(Math.PI / 2).translate(x, y, 0), wood]),
+                ...[[-0.3, 0.12], [0, 0.12], [0.3, 0.12], [-0.15, 0.36], [0.15, 0.36], [0, 0.6]].map(([x, y]) =>
+                    [new THREE.CylinderGeometry(0.115, 0.115, 0.02, 7).rotateX(Math.PI / 2).translate(x, y, 0.55), '#d2a26a']),
+            ]
         }
         return [[box(0.5, 0.5, 0.5, 0, 0, 0), '#ff00ff']]
     }

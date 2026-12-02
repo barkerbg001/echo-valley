@@ -27,6 +27,8 @@ export default function GrassMaterial()
             uFresnelPower: { value: null },
             uSunPosition: { value: null },
             uWeatherLight: { value: 1 },
+            uPathMap: { value: (() => { const t = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat); t.needsUpdate = true; return t })() }, // the trails (View/Trails.js)
+            uPathArea: { value: new THREE.Vector3(0, 0, 1) },
             uClearing: { value: new THREE.Vector3(0, 0, 0) },
             uClearingB: { value: new THREE.Vector3(0, 0, 0) },
             uPatches: { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) },

@@ -23,6 +23,7 @@ import CampJobs from './CampJobs.js'
 import Voices from './Voices.js'
 import Corners from './Corners.js'
 import Builds from './Builds.js'
+import Trails from './Trails.js'
 import CampVisits from './CampVisits.js'
 import FoxFriend from './FoxFriend.js'
 
@@ -61,6 +62,7 @@ export default class State
         this.favours = new Favours()
         this.upgrades = new Upgrades()
         this.knacks = new Knacks()
+        this.trails = new Trails()
         this.scenery = new Scenery()
         this.campChat = new CampChat()
         this.campJobs = new CampJobs()

@@ -1,4 +1,4 @@
-import { WATER, waterMode, floorFor, waterSpeeds } from './waterLogic.js'
+import { WATER, waterMode, floorFor, waterSpeeds, createDive, stepDive, dipFor, DIVE } from './waterLogic.js'
 import { vec3 } from 'gl-matrix'
 import EventsEmitter from 'events'
 
@@ -51,9 +51,12 @@ export default class Player {
 
         // Jumping: Space jumps, and Space again in mid-air jumps a second time
         this.jump = createJump()
+        this.dive = createDive() // under the water: crouch dives, jump swims up
         this.setCharacter(this.game.character)
         this.controls.events.on('jumpDown', () =>
         {
+            if(this.dive.depth > 0.3) // under water, jump swims up instead
+                return
             if(!this.time.paused && this.camera.mode !== Camera.MODE_FLY && pressJump(this.jump, this.jumpNow()))
                 this.events.emit('jump', this.jump.jumps)
         })
@@ -245,6 +248,23 @@ export default class Player {
             this.swimming = swimming;
             this.events.emit(swimming ? 'swimStart' : 'swimEnd');
         }
+        // under the water: hold crouch to dive, jump to swim up; you float up on your own
+        if (swimming && !this.jump.airborne) {
+            const keys = this.controls.keys.down;
+            const wasUnder = this.underwater;
+            stepDive(this.dive, Math.min(this.time.delta, 0.1), { down: !!keys.crouch, up: !!keys.jump, ground });
+            this.underwater = this.dive.depth > DIVE.under;
+            if (this.underwater !== !!wasUnder)
+                this.events.emit(this.underwater ? 'diveStart' : 'diveEnd');
+        } else if (!swimming) {
+            this.dive.depth = 0;
+            if (this.underwater) {
+                this.underwater = false;
+                this.events.emit('diveEnd');
+            }
+        }
+        if (swimming && typeof elevation === 'number')
+            elevation -= this.dive.depth;
         // walking off the edge of a stone: fall (with any jumps left after the first)
         if (!this.jump.airborne && typeof elevation === 'number' && elevation < this.position.current[1] - STEP_UP && this.camera.mode !== Camera.MODE_FLY) {
             this.jump.airborne = true;
@@ -252,11 +272,15 @@ export default class Player {
             this.jump.jumps = Math.max(this.jump.jumps, 1);
         }
 
+        const falling = this.jump.velocity;
         if (this.jump.airborne || this.jump.flipping) {
             this.position.current[1] = stepJump(this.jump, this.position.current[1], elevation, this.time.delta, this.jumpNow(), !!this.controls.keys.down.jump);
             if (this.jump.landing) {
                 this.events.emit('land', this.jump.landing);
                 this.jump.landing = null;
+                // into deep water: sink a little, then bob back up
+                if (swimming)
+                    this.dive.depth = Math.max(this.dive.depth, dipFor(falling));
             }
         } else if (typeof elevation === 'number') {
             // Smoothly adjust to the terrain height to prevent jittering
@@ -274,6 +298,7 @@ export default class Player {
         vec3.copy(this.position.previous, this.position.current);
 
         this.speed = vec3.len(this.position.delta);
+        this.verticalSpeed = this.time.delta > 0 ? this.position.delta[1] / this.time.delta : 0;
         // horizontal speed in metres per second, for picking the walk or sprint animation
         this.groundSpeed = this.time.delta > 0 ? Math.hypot(this.position.delta[0], this.position.delta[2]) / this.time.delta : 0;
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { hovers, hoverClip, HOVER } from '@/characterProfiles.js'
 import { jobOf } from '@/State/jobsLogic.js'
 import { dancePlace } from '@/State/finaleLogic.js'
 
@@ -50,8 +51,11 @@ export default class Wanderers
             entry.root.add(model)
             entry.mixer = new THREE.AnimationMixer(model)
             entry.actions = {}
+            entry.hovers = hovers(person.character)
+            // flying a kite: the left arm raised high, holding the string, with a little tug now and then
+            entry.actions.kite = entry.mixer.clipAction(kiteClip(model))
             for(const clip of gltf.animations)
-                entry.actions[clip.name] = entry.mixer.clipAction(clip)
+                entry.actions[clip.name] = entry.mixer.clipAction(entry.hovers && ['walk', 'sprint'].includes(clip.name) ? hoverClip(clip) : clip)
             this.play(entry, 'idle', 0)
             // start each person at a different point in the cycle so a group does not move in step
             entry.mixer.update(person.random() * 2)
@@ -121,6 +125,14 @@ export default class Wanderers
                 if((elapsed * 0.8 + offset) % 5 < 1.8)
                     pose = 'emote-yes'
             }
+            // a quick bend or a nod (gathering echoes, admiring the cairn) now and then, not over and
+            // over: the gesture once, then a few seconds standing easy
+            if((pose === 'pick-up' || pose === 'emote-yes') && (job || person.visitPose) && !reacting)
+            {
+                const offset = [...person.id].reduce((sum, c) => sum + c.charCodeAt(0), 0) * 0.71
+                if((elapsed + offset) % 4.5 > (pose === 'pick-up' ? 1 : 0.8))
+                    pose = 'idle'
+            }
             // the festival's finale: everyone gets up to dance in a ring round the bonfire
             const since = party ? this.state.festival.since : -1
             if(person.settled && person.resident && since >= 0)
@@ -143,13 +155,33 @@ export default class Wanderers
             // standing up to work: a step back from the log, away from the fire
             const step = job && pose === job.pose ? 0.7 : 0
             const seat = pose === 'sit' ? (person.visitPose === 'sit' ? person.visitLift : Wanderers.SIT_LIFT) : 0
-            entry.root.position.set(person.x - Math.sin(person.heading) * step, ground + seat, person.z - Math.cos(person.heading) * step)
+            // the robots float a little off the ground, bobbing, unless sitting down
+            const float = entry.hovers && pose !== 'sit' ? HOVER.lift + Math.sin(elapsed * HOVER.speed + person.x) * HOVER.bob : 0
+            entry.root.position.set(person.x - Math.sin(person.heading) * step, ground + seat + float, person.z - Math.cos(person.heading) * step)
             entry.root.rotation.y = person.heading
 
             if(!entry.mixer)
                 continue
             this.play(entry, pose)
+            // the bend is quick in the model; unhurried, it reads as reaching down for something
+            if(entry.current === 'pick-up')
+                entry.actions['pick-up'].timeScale = 0.5
             entry.mixer.update(delta)
         }
     }
+}
+
+/** Flying a kite: the left arm up high, tugging gently; the rest standing easy. */
+function kiteClip(model)
+{
+    const arm = model.getObjectByName('arm-left')
+    const base = arm ? arm.quaternion.clone() : new THREE.Quaternion()
+    const times = [0, 0.6, 1.2, 1.8, 2.4]
+    const values = []
+    for(const t of times)
+    {
+        const lift = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI * 0.78 + Math.sin(t / 2.4 * Math.PI * 2) * 0.12)
+        values.push(...base.clone().multiply(lift).toArray())
+    }
+    return new THREE.AnimationClip('kite', 2.4, [new THREE.QuaternionKeyframeTrack('arm-left.quaternion', times, values)])
 }

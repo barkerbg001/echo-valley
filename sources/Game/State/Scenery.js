@@ -39,6 +39,10 @@ export default class Scenery
             if(lookout.feather)
                 avoid.push({ x: lookout.feather.x, z: lookout.feather.z, r: 2 })
         }
+        // the mountain trails: no trees or rocks on them
+        const trails = this.state.trails
+        if(trails?.list.length)
+            avoid.push({ near: (x, z, pad) => trails.near(x, z, pad) })
         this.avoid = avoid
     }
 

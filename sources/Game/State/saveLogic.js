@@ -9,7 +9,7 @@ import { startProgress } from './favoursLogic.js'
  */
 
 export const LAST_SEED_KEY = 'echo-valley:last-seed'
-export const PER_SEED = ['echoes', 'favours', 'upgrades', 'festival', 'place', 'lookouts', 'cave', 'basket', 'voices', 'corners', 'fox-friend']
+export const PER_SEED = ['echoes', 'favours', 'upgrades', 'festival', 'place', 'lookouts', 'cave', 'basket', 'voices', 'corners', 'fox-friend', 'builds']
 export const key = (what, seed) => `echo-valley:${what}:${seed}`
 
 const finite = (n) => typeof n === 'number' && Number.isFinite(n)

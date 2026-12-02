@@ -84,3 +84,14 @@ describe('keeping clear', () =>
         expect(SCENERY_CELL).toBeGreaterThan(10)
     })
 })
+
+describe('solid scenery', () =>
+{
+    it('is at least as wide as the trees and rocks drawn (KayKit models, measured at the foot)', () =>
+    {
+        // the widest common trunk or rock of each kind at scale 1, from the models
+        const drawn = { oak: 0.64, birch: 0.27, pine: 0.31, rock: 1.1, stone: 1.0 }
+        for(const [kind, radius] of Object.entries(drawn))
+            expect(BODY[kind].radius).toBeGreaterThanOrEqual(radius)
+    })
+})

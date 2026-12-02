@@ -5,6 +5,7 @@ import State from '@/State/State.js'
 
 import { MODEL, SPECIES as LOOK, put } from './wildlifeModels.js'
 import { memberOffset } from '@/State/wildlifeLogic.js'
+import { resolve, BODIES } from '@/State/collisionLogic.js'
 import AnimalModels from './AnimalModels.js'
 
 /**
@@ -99,11 +100,15 @@ export default class Wildlife
         {
             const look = LOOK[herd.species]
             const flying = herd.species === 'bird' && herd.moving
+            // the herd's members spread round it: none of them stands inside a tree or a rock
+            const solid = flying ? [] : (this.state.scenery?.bodiesNear(herd.x, herd.z, 8) ?? [])
             for(let m = 0; m < herd.size; m++)
             {
                 const offset = memberOffset(herd, m)
                 let x = herd.x + offset.x
                 let z = herd.z + offset.z
+                if(solid.length)
+                    ({ x, z } = resolve(x, z, BODIES[herd.species]?.radius ?? 0.4, solid))
                 let heading = herd.moving ? herd.heading + (((m * 37) % 7) - 3) * 0.07 : herd.heading + m * 1.7
                 let pitch = 0
                 let key = herd.species

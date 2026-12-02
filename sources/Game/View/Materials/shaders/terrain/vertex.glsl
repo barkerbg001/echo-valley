@@ -9,6 +9,8 @@ uniform sampler2D uTexture;
 uniform sampler2D uFogTexture;
 uniform float uFogBoost;
 uniform float uWeatherLight;
+uniform sampler2D uPathMap; // the mountain trails: 1 on a trail
+uniform vec3 uPathArea; // where that map lies: min x, min z, size
 
 varying vec3 vColor;
 varying float vWater; // 1 on water, 0 on land (soft across the shore)
@@ -27,11 +29,11 @@ varying vec2 vWorld;
 void main()
 {
     vec4 modelPosition = modelMatrix * vec4(position, 1.0);
-    // Water: ground below the water line (0) is drawn as a flat surface there, coloured by depth
+    // Water: ground below the water line (0) is the lake bed, seen through the water's surface
+    // (View/Water.js), sandy in the shallows and fading to deep green-blue as it drops away
     float bed = modelPosition.y;
     float waterDepth = max(0.0, - bed);
     float water = step(bed, 0.0);
-    modelPosition.y = max(bed, 0.0);
     vWater = water;
     vWorld = modelPosition.xz;
     vec4 viewPosition = viewMatrix * modelPosition;
@@ -40,7 +42,7 @@ void main()
 
     // Terrain data
     vec4 terrainData = texture2D(uTexture, uv);
-    vec3 normal = mix(terrainData.rgb, vec3(0.0, 1.0, 0.0), water); // the water is flat
+    vec3 normal = terrainData.rgb;
 
     // Slope
     float slope = 1.0 - abs(dot(vec3(0.0, 1.0, 0.0), normal));
@@ -62,10 +64,13 @@ void main()
 
     vec3 color = getFadedColor(grassColor, modelPosition.xz);
 
-    // water: pale at the very edge, clear green-blue in the shallows, deep blue further out
-    vec3 waterColor = mix(vec3(0.33, 0.66, 0.66), vec3(0.12, 0.33, 0.52), smoothstep(0.0, 8.0, waterDepth));
-    waterColor = mix(vec3(0.78, 0.88, 0.8), waterColor, smoothstep(0.0, 0.45, waterDepth));
-    color = mix(color, waterColor, water);
+    // a trail: worn, sandy earth, with the grass worn away
+    float trail = texture2D(uPathMap, (modelPosition.xz - uPathArea.xy) / uPathArea.z).r;
+    color = mix(color, vec3(0.56, 0.46, 0.33), trail * (1.0 - water));
+
+    // the lake bed: sand at the edge, darker the deeper it goes
+    vec3 bedColor = mix(vec3(0.7, 0.64, 0.46), vec3(0.08, 0.25, 0.3), smoothstep(0.3, 6.0, waterDepth));
+    color = mix(color, bedColor, smoothstep(0.0, 0.25, waterDepth));
 
     // Sun shade
     float sunShade = getSunShade(normal);

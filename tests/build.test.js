@@ -18,7 +18,7 @@ describe('recipes', () =>
 {
     it('every piece is made of found things, in amounts the hotbar can hold', () =>
     {
-        expect(PIECE_KINDS.length).toBeGreaterThanOrEqual(12)
+        expect(PIECE_KINDS.length).toBeGreaterThanOrEqual(18)
         for(const piece of PIECE_KINDS)
         {
             const needs = Object.entries(PIECES[piece].needs)
@@ -34,6 +34,8 @@ describe('recipes', () =>
         expect(recipeText('bench')).toBe('2 logs')
         expect(recipeText('well')).toBe('4 stones, 1 log')
         expect(PIECES.arch.solid).toBe(false) // walk under it
+        expect(PIECES.rug.solid).toBe(false) // walk on it
+        expect(recipeText('toadstools')).toBe('3 mushrooms')
     })
 
     it('knows what the hotbar can pay for, and what is missing', () =>

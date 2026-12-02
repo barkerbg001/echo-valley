@@ -9,7 +9,7 @@ export const JOBS = {
     garden: { label: 'grows the flower beds', pose: 'interact-right', letters: ['a', 'b', 'k'] },
     fire: { label: 'keeps the fire fed', pose: 'interact-left', letters: ['d', 'o', 'p'] },
     lamps: { label: 'lights the lanterns at night', pose: 'holding-right', letters: ['g', 'h', 'j', 'l'] },
-    kite: { label: 'flies a kite over camp', pose: 'holding-left', letters: ['n'] },
+    kite: { label: 'flies a kite over camp', pose: 'kite', letters: ['n'] },
 }
 export const KINDS = Object.keys(JOBS)
 

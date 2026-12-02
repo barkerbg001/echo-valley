@@ -81,5 +81,8 @@ describe('looking around', () =>
         expect(DEFAULTS.controlHints).toBe(true)
         expect(readSettings(JSON.stringify({ controlHints: false })).controlHints).toBe(false)
         expect(readSettings(JSON.stringify({ controlHints: 'off' })).controlHints).toBe(true)
+        // larger text is off unless chosen
+        expect(DEFAULTS.bigText).toBe(false)
+        expect(readSettings(JSON.stringify({ bigText: true })).bigText).toBe(true)
     })
 })

@@ -22,6 +22,7 @@ import CampJobs from './CampJobs.js'
 import Voices from './Voices.js'
 import Corners from './Corners.js'
 import Builds from './Builds.js'
+import Trails from './Trails.js'
 import FoxFriend from './FoxFriend.js'
 
 import * as THREE from 'three'
@@ -68,6 +69,7 @@ export default class View
         this.voices = new Voices()
         this.corners = new Corners()
         this.builds = new Builds()
+        this.trails = new Trails()
         this.foxFriend = new FoxFriend()
     }
 
@@ -102,6 +104,7 @@ export default class View
         this.voices.update()
         this.corners.update()
         this.builds.update()
+        this.trails.update()
         this.foxFriend.update()
         this.camera.update()
         this.renderer.update()
