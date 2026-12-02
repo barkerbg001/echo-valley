@@ -1,82 +1,76 @@
-import { describe, it, expect } from 'vitest';
-import { generateWorld, validateWorld, GenerationError, MAX_ATTEMPTS, rectsOverlap } from '../src/engine/generate.js';
-import { generatePopulation } from '../src/engine/population.js';
-import { component } from '../src/engine/graph.js';
+// Phase 1: the valley is generated exactly as the original Echo Valley generated it.
+import { describe, it, expect, beforeAll } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { loadWorker, terrainRequest } from './workerHarness.js'
 
-const layoutSignature = (w) => JSON.stringify({ grid: w.grid, plots: w.plots.map((p) => [p.id, p.kind, p.rect, p.shopType ?? null]), edges: w.graph.edgeOrder });
+// The last commit of the original Echo Valley, before Uniseed was merged in
+const ORIGINAL = '4f2a033'
+const root = path.resolve(__dirname, '..')
+const current = path.join(root, 'sources/Game/Workers/Terrain.js')
+// kept inside the project so the original worker resolves gl-matrix from node_modules
+const originalDir = path.join(root, 'tests/.original')
 
-describe('world generation', () => {
-  it('reproduces the same layout, residents and households for the same seed', () => {
-    const a = generateWorld('acacia-lane-101');
-    const b = generateWorld('acacia-lane-101');
-    expect(JSON.stringify(a.plots)).toEqual(JSON.stringify(b.plots));
-    expect(JSON.stringify(a.graph)).toEqual(JSON.stringify(b.graph));
-    expect(JSON.stringify(a.props)).toEqual(JSON.stringify(b.props));
-    const pa = generatePopulation(a);
-    const pb = generatePopulation(b);
-    expect(JSON.stringify(pa)).toEqual(JSON.stringify(pb));
-  });
+const digest = (out) =>
+{
+    const h = createHash('sha256')
+    for(const key of ['positions', 'normals', 'indices', 'texture', 'uv'])
+        h.update(Buffer.from(out[key].buffer, out[key].byteOffset, out[key].byteLength))
+    return h.digest('hex')
+}
 
-  it('produces meaningfully different layouts for different seeds', () => {
-    const seeds = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel'];
-    const sigs = new Set(seeds.map((s) => layoutSignature(generateWorld(s))));
-    expect(sigs.size).toBe(seeds.length);
-    const worlds = seeds.map((s) => generateWorld(s));
-    // Variation in grid shape, house counts, positions of the park and main street.
-    expect(new Set(worlds.map((w) => `${w.grid.C}x${w.grid.R}`)).size).toBeGreaterThan(1);
-    expect(new Set(worlds.map((w) => w.plots.filter((p) => p.kind === 'house').length)).size).toBeGreaterThan(2);
-    expect(new Set(worlds.map((w) => w.blocks.find((b) => b.zone === 'park').id)).size).toBeGreaterThan(2);
-    expect(new Set(worlds.map((w) => w.plots.find((p) => p.kind === 'school').face + w.grid.mainRow)).size).toBeGreaterThan(1);
-    const people = worlds.map((w) => generatePopulation(w).residents.map((r) => r.name).join());
-    expect(new Set(people).size).toBe(seeds.length);
-  });
+const TILES = [
+    { x: 0, z: 0, size: 320, iterations: 6 },
+    { x: 1280, z: -640, size: 1280, iterations: 3 },
+    { x: -40, z: 80, size: 40, iterations: 6 },
+]
 
-  it('generates valid worlds across a sample of seeds', () => {
-    for (let i = 0; i < 40; i++) {
-      const w = generateWorld(`sample-${i}`);
-      expect(validateWorld(w)).toEqual([]);
-      // no overlapping plots
-      for (let a = 0; a < w.plots.length; a++) for (let b = a + 1; b < w.plots.length; b++) expect(rectsOverlap(w.plots[a].rect, w.plots[b].rect)).toBe(false);
-      // all entrances reachable from one connected network
-      const comp = component(w.graph, w.graph.nodeOrder[0]);
-      expect(comp.size).toBe(w.graph.nodeOrder.length);
-      for (const p of w.plots) expect(comp.has(p.entrance)).toBe(true);
-      const kinds = new Set(w.plots.map((p) => p.kind));
-      for (const k of ['house', 'shop', 'school', 'park', 'hub', 'vacant']) expect(kinds.has(k)).toBe(true);
-      // enough housing and destinations for the population
-      const pop = generatePopulation(w);
-      expect(pop.residents.length).toBeGreaterThanOrEqual(30);
-      expect(pop.residents.length).toBeLessThanOrEqual(60);
-      expect(pop.households.length).toBe(w.plots.filter((p) => p.kind === 'house').length);
-      const roles = new Set(pop.residents.map((r) => r.role));
-      for (const role of ['worker', 'student', 'retiree']) expect(roles.has(role)).toBe(true);
-      for (const r of pop.residents) {
-        if (r.role === 'student') expect(w.places[r.schoolId].kind).toBe('school');
-        if (r.role === 'worker') expect(w.places[r.workplaceId].kind).toBe('shop');
-        expect(w.places[r.homeId].kind).toBe('house');
-      }
-      expect(new Set(pop.residents.map((r) => r.id)).size).toBe(pop.residents.length);
-    }
-  });
+describe('terrain generation', () =>
+{
+    let runCurrent
+    let runOriginal
 
-  it('bounds retries and reports a GenerationError when validation keeps failing', () => {
-    let calls = 0;
-    const failing = () => {
-      calls++;
-      return ['forced failure'];
-    };
-    expect(() => generateWorld('doomed', { validate: failing })).toThrow(GenerationError);
-    expect(calls).toBe(MAX_ATTEMPTS);
-  });
+    beforeAll(async () =>
+    {
+        fs.mkdirSync(originalDir, { recursive: true })
+        for(const file of ['Terrain.js', 'SimplexNoise.js'])
+        {
+            const source = execFileSync('git', ['show', `${ORIGINAL}:sources/Game/Workers/${file}`], { cwd: root })
+            fs.writeFileSync(path.join(originalDir, file), source)
+        }
+        runCurrent = await loadWorker(current)
+        runOriginal = await loadWorker(path.join(originalDir, 'Terrain.js'))
+    })
 
-  it('falls back to a later attempt when the first fails', () => {
-    let calls = 0;
-    const flaky = (w) => (calls++ === 0 ? ['first attempt rejected'] : validateWorld(w));
-    const w = generateWorld('second-chance', { validate: flaky });
-    expect(w.attempt).toBe(1);
-  });
+    for(const seed of ['p', 'hello'])
+        for(const tile of TILES)
+            it(`seed "${seed}", tile ${tile.x},${tile.z} (${tile.size} m) matches the original`, () =>
+            {
+                const request = terrainRequest(seed, tile)
+                const now = runCurrent(request)
+                const then = runOriginal(request)
+                expect(now.positions.length).toBe(then.positions.length)
+                expect(digest(now)).toBe(digest(then))
+            })
 
-  it('treats blank seeds sensibly', () => {
-    expect(generateWorld('  ').seed).toBe('neighbourhood');
-  });
-});
+    it('is deterministic: the same request gives the same terrain', () =>
+    {
+        const request = terrainRequest('p')
+        expect(digest(runCurrent(request))).toBe(digest(runCurrent(request)))
+    })
+
+    it('different seeds give different valleys', () =>
+    {
+        expect(digest(runCurrent(terrainRequest('p')))).not.toBe(digest(runCurrent(terrainRequest('hello'))))
+    })
+
+    it('the default seed is still "p"', () =>
+    {
+        const game = fs.readFileSync(path.join(root, 'sources/Game/Game.js'), 'utf8')
+        const entry = fs.readFileSync(path.join(root, 'sources/index.js'), 'utf8')
+        expect(game).toMatch(/_options\.seed \?\? 'p'/)
+        expect(entry).toMatch(/DEFAULT_SEED = 'p'/)
+    })
+})

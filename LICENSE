@@ -22,7 +22,7 @@ SOFTWARE.
 
 ---------------------------------------------------------------------------
 
-The Free Roam valley (src/valley/) is derived from "infinite-world" by
+The valley (sources/Game/) is derived from "infinite-world" by
 Bruno Simon (https://github.com/brunosimon/infinite-world), used under the
 MIT License:
 

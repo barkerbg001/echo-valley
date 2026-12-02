@@ -1,0 +1,36 @@
+import * as THREE from 'three'
+
+import vertexShader from './shaders/terrain/vertex.glsl'
+import fragmentShader from './shaders/terrain/fragment.glsl'
+
+export default function TerrainMaterial()
+{
+    const material = new THREE.ShaderMaterial({
+        uniforms:
+        {
+            uPlayerPosition: { value: null },
+            uGradientTexture: { value: null },
+            uLightnessSmoothness: { value: null },
+            uFresnelOffset: { value: null },
+            uFresnelScale: { value: null },
+            uFresnelPower: { value: null },
+            uSunPosition: { value: null },
+            uFogTexture: { value: null },
+            uFogBoost: { value: 0 },
+            uWeatherLight: { value: 1 },
+            uTime: { value: 0 },
+            uGrassDistance: { value: null },
+            uTexture: { value: null },
+            uFade: { value: 0 },
+            uRestoreCamp: { value: new THREE.Vector3(0, 0, 0) },
+            uRestoreSpots: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+            uRestoreTrails: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+            uRestoreRadius: { value: 28 },
+            uRestoreWidth: { value: 6 },
+        },
+        vertexShader: vertexShader,
+        fragmentShader: fragmentShader
+    })
+
+    return material
+}

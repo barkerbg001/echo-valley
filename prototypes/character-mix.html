@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+    PROTOTYPE, not part of the game build (vite only builds index.html).
+    Question: can we give players a "head from one character, outfit from another" option cheaply?
+    All 18 Kenney Blocky Characters share one mesh and one UV layout and differ only by texture,
+    so this paints one character's head region onto another's texture and puts the result on the
+    shared model, plays its animations, and remembers the choice in localStorage.
+    Open with `npx vite` and visit /prototypes/character-mix.html
+-->
+<html><head><meta charset="utf-8"><title>Prototype: mix a character</title>
+<style>body{margin:0;background:#2b2620;color:#fff6e6;font:14px sans-serif}#ui{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.5);padding:10px;border-radius:8px}select,button{margin:2px}</style></head>
+<body>
+<div id="ui">
+  Head <select id="head"></select>
+  Outfit <select id="body"></select>
+  Animation <select id="anim"></select>
+  <div id="note"></div>
+</div>
+<script type="module">
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+
+const LETTERS = 'abcdefghijklmnopqr'.split('')
+const KEY = 'echo-valley:prototype-mix'
+// the head's patch on the 1024 texture (from the shared UV layout, wrapped into 0..1, with a margin)
+const HEAD = { x: 0.0, y: 0.0, w: 0.51, h: 0.385 }
+
+const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setSize(innerWidth, innerHeight)
+document.body.append(renderer.domElement)
+const scene = new THREE.Scene()
+scene.background = new THREE.Color('#6f8f5a')
+scene.add(new THREE.HemisphereLight('#fff4e2', '#6b5a48', 1))
+const sun = new THREE.DirectionalLight('#ffffff', 0.7); sun.position.set(3, 5, 4); scene.add(sun)
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 50)
+camera.position.set(1.6, 1.4, 3.4); camera.lookAt(0, 0.8, 0)
+
+const loader = new GLTFLoader()
+const images = {}
+const loadImage = (l) => images[l] ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = `../public/characters/Textures/texture-${l}.png` })
+
+/** A texture with `body`'s outfit and `head`'s head. */
+async function mixTexture(head, body)
+{
+    const [h, b] = await Promise.all([loadImage(head), loadImage(body)])
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1024
+    const c = canvas.getContext('2d')
+    c.drawImage(b, 0, 0)
+    const r = [HEAD.x * 1024, HEAD.y * 1024, HEAD.w * 1024, HEAD.h * 1024]
+    c.clearRect(...r)
+    c.drawImage(h, ...r, ...r)
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.flipY = false
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+    texture.magFilter = THREE.NearestFilter
+    return texture
+}
+
+const gltf = await loader.loadAsync('../public/characters/character-a.glb')
+const model = gltf.scene
+const box = new THREE.Box3().setFromObject(model)
+model.scale.setScalar(1.8 / (box.max.y - box.min.y))
+scene.add(model)
+const mixer = new THREE.AnimationMixer(model)
+const actions = Object.fromEntries(gltf.animations.map((clip) => [clip.name, mixer.clipAction(clip)]))
+let playing = null
+const play = (name) => { playing?.stop(); playing = actions[name]; playing.reset().play() }
+
+const saved = JSON.parse(localStorage.getItem(KEY) ?? '{"head":"o","body":"a","anim":"walk"}')
+for(const [id, value] of [['head', saved.head], ['body', saved.body]])
+{
+    const select = document.getElementById(id)
+    for(const l of LETTERS) select.add(new Option(l.toUpperCase(), l))
+    select.value = value
+}
+const anim = document.getElementById('anim')
+for(const name of Object.keys(actions)) anim.add(new Option(name, name))
+anim.value = saved.anim
+
+async function apply()
+{
+    const choice = { head: document.getElementById('head').value, body: document.getElementById('body').value, anim: anim.value }
+    const texture = await mixTexture(choice.head, choice.body)
+    model.traverse((child) => { if(child.isMesh) { child.material = child.material.clone(); child.material.map = texture; child.material.needsUpdate = true } })
+    play(choice.anim)
+    localStorage.setItem(KEY, JSON.stringify(choice))
+    document.getElementById('note').textContent = `head ${choice.head.toUpperCase()} on outfit ${choice.body.toUpperCase()}, playing ${choice.anim} (saved)`
+    window.__mix = { choice, playing: choice.anim, time: () => playing.time, texture }
+}
+for(const id of ['head', 'body', 'anim']) document.getElementById(id).addEventListener('change', apply)
+await apply()
+
+const clock = new THREE.Clock()
+renderer.setAnimationLoop(() => { mixer.update(clock.getDelta()); renderer.render(scene, camera) })
+window.__ready = true
+</script>
+</body></html>

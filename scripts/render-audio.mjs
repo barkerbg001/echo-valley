@@ -3,7 +3,7 @@
 // outside the app:   node scripts/render-audio.mjs [out-dir]     (default ./audio-preview)
 import fs from 'node:fs';
 import path from 'node:path';
-import { synthClip, SYNTH_CLIPS } from '../src/audio/synth.js';
+import { synthClip, SYNTH_CLIPS } from '../sources/Audio/synth.js';
 
 const out = path.resolve(process.argv[2] ?? './audio-preview');
 fs.mkdirSync(out, { recursive: true });

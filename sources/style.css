@@ -1,0 +1,3342 @@
+*
+{
+    box-sizing: border-box;
+}
+
+.game
+{
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100%;
+    touch-action: none;
+}
+
+.ui
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 12px;
+    color: #ffffff;
+    pointer-events: none;
+    user-select: none;
+}
+
+.ui a
+{
+    pointer-events: auto;
+}
+
+.ui .mobile-warning
+{
+    display: none;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 200px;
+}
+
+@media (orientation: portrait)
+{
+    .ui .mobile-warning
+    {
+        display: flex;
+    }
+}
+
+/* the valley is dragged to look around */
+.game canvas
+{
+    cursor: grab;
+    touch-action: none;
+}
+
+/* mouse look: a click on the valley takes the mouse, so the cursor just points */
+body.is-mouse-look .game canvas
+{
+    cursor: pointer;
+}
+
+body.is-dragging,
+body.is-dragging .game canvas
+{
+    cursor: grabbing;
+}
+
+/* the menu button, beside the ? */
+.ui .menu-button
+{
+    position: absolute;
+    right: calc(max(14px, env(safe-area-inset-right)) + 42px);
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(18, 22, 26, 0.55);
+    backdrop-filter: blur(4px);
+    color: #ffffff;
+    font: 700 15px/1 inherit;
+    cursor: pointer;
+    pointer-events: auto;
+    opacity: 0.75;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.ui .menu-button:hover,
+.ui .menu-button:focus-visible
+{
+    opacity: 1;
+    transform: scale(1.08);
+}
+
+/* the postcard button, beside the menu button */
+.ui .postcard-button
+{
+    position: absolute;
+    right: calc(max(14px, env(safe-area-inset-right)) + 84px);
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(18, 22, 26, 0.55);
+    backdrop-filter: blur(4px);
+    color: #ffffff;
+    cursor: pointer;
+    pointer-events: auto;
+    opacity: 0.75;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.ui .postcard-button:hover,
+.ui .postcard-button:focus-visible
+{
+    opacity: 1;
+    transform: scale(1.08);
+}
+
+/* framing a postcard: everything else steps aside, and a cream border shows what will be in it */
+.ui.is-postcard > :not(.postcard-frame)
+{
+    visibility: hidden;
+}
+
+.ui .postcard-frame
+{
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 18px;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.ui .postcard-frame[hidden]
+{
+    display: none;
+}
+
+.ui .postcard-window
+{
+    position: relative;
+    width: min(calc(100vw - 36px), calc((100vh - 190px) * 1.6));
+    aspect-ratio: 1.6;
+    border-radius: 6px;
+    box-shadow: 0 0 0 9999px rgba(246, 239, 224, 0.55), inset 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+
+.ui .postcard-stamp
+{
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    padding: 6px 9px;
+    border: 2px dashed rgba(176, 98, 42, 0.8);
+    border-radius: 4px;
+    background: rgba(255, 250, 238, 0.85);
+    color: #b0622a;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transform: rotate(4deg);
+}
+
+.ui .postcard-bar
+{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: min(460px, calc(100vw - 36px));
+    padding: 10px 12px 12px;
+    border-radius: 14px;
+    background: rgba(255, 250, 238, 0.95);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+    color: #4a3b2c;
+    pointer-events: auto;
+}
+
+.ui .postcard-tip
+{
+    margin: 0;
+    font-size: 12px;
+    color: #8a7458;
+}
+
+.ui .postcard-note
+{
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid rgba(74, 59, 44, 0.25);
+    border-radius: 8px;
+    background: #ffffff;
+    color: #2b2620;
+    font: italic 15px Georgia, 'Times New Roman', serif;
+}
+
+.ui .postcard-actions,
+.ui .postcard-buttons
+{
+    display: flex;
+    gap: 8px;
+    width: 100%;
+}
+
+.ui .postcard-actions button,
+.ui .postcard-buttons button,
+.ui .postcard-buttons a,
+.ui .postcard-welcome button
+{
+    flex: 1;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: rgba(74, 59, 44, 0.12);
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.ui .postcard-actions .postcard-take,
+.ui .postcard-buttons .postcard-share,
+.ui .postcard-welcome button
+{
+    background: linear-gradient(180deg, #e98d3d, #c8691f);
+    color: #ffffff;
+}
+
+.ui .postcard-panel
+{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(520px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    padding: 0 0 14px;
+    border-radius: 14px;
+    background: rgba(18, 22, 26, 0.94);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+    user-select: text;
+    z-index: 21;
+}
+
+.ui .postcard-panel[hidden],
+.ui .postcard-welcome[hidden]
+{
+    display: none;
+}
+
+.ui .postcard-panel .postcard-image
+{
+    display: block;
+    width: calc(100% - 28px);
+    margin: 0 14px 10px;
+    border-radius: 4px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+    transform: rotate(-1deg);
+}
+
+.ui .postcard-panel .postcard-text
+{
+    margin: 4px 14px 8px;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.ui .postcard-panel .postcard-link
+{
+    box-sizing: border-box;
+    width: calc(100% - 28px);
+    margin: 0 14px 10px;
+    padding: 6px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font-size: 12px;
+}
+
+.ui .postcard-panel .postcard-buttons
+{
+    box-sizing: border-box;
+    padding: 0 14px;
+}
+
+.ui .postcard-panel .postcard-buttons a
+{
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.ui .postcard-panel .postcard-status
+{
+    margin: 8px 14px 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* opened from a postcard: the card it came on, while you look around */
+.ui .postcard-welcome
+{
+    position: absolute;
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%) rotate(-1deg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: min(400px, calc(100vw - 32px));
+    padding: 14px 18px;
+    box-sizing: border-box;
+    border-radius: 6px;
+    background: #fbf5e8;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35), inset 0 0 0 6px #fbf5e8, inset 0 0 0 7px rgba(176, 98, 42, 0.35);
+    color: #4a3b2c;
+    text-align: center;
+    pointer-events: auto;
+    z-index: 4;
+}
+
+.ui .postcard-welcome .postcard-from,
+.ui .postcard-welcome .postcard-when
+{
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #b0622a;
+}
+
+.ui .postcard-welcome .postcard-when
+{
+    color: #8a7458;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.ui .postcard-welcome .postcard-words
+{
+    margin: 4px 0;
+    font: italic 18px/1.35 Georgia, 'Times New Roman', serif;
+}
+
+.ui .postcard-welcome .postcard-words:empty
+{
+    display: none;
+}
+
+.ui .postcard-welcome button
+{
+    flex: none;
+    margin-top: 6px;
+    padding: 7px 18px;
+}
+
+/* the pause menu: the valley dims and softens behind a warm card */
+.ui .pause-menu
+{
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(14, 18, 22, 0.35);
+    backdrop-filter: blur(5px) saturate(0.9);
+    pointer-events: auto;
+    z-index: 20; /* over everything, the touch controls included */
+    animation: pause-in 0.25s ease;
+}
+
+.ui .pause-menu[hidden]
+{
+    display: none;
+}
+
+@keyframes pause-in
+{
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.ui .pause-card
+{
+    width: min(420px, 100%);
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding: 22px 20px 20px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(40, 36, 30, 0.95), rgba(24, 26, 28, 0.95));
+    box-shadow: inset 0 0 0 2px rgba(255, 215, 106, 0.22), 0 18px 50px rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    text-align: center;
+    user-select: none;
+    animation: pause-card-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@keyframes pause-card-in
+{
+    from { transform: translateY(12px) scale(0.97); opacity: 0; }
+    to { transform: none; opacity: 1; }
+}
+
+.ui .pause-page[hidden],
+.ui .pause-tab[hidden]
+{
+    display: none;
+}
+
+.ui .pause-page
+{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ui .pause-card h2
+{
+    margin: 0;
+    font-size: 24px;
+    letter-spacing: 0.02em;
+    color: #ffd76a;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.ui .pause-where
+{
+    margin: -4px 0 6px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* every control is a chunky bar with its words on it: buttons, sliders and switches alike */
+.ui .pause-card .bar
+{
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.08));
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+    overflow: hidden;
+    transition: filter 0.12s ease, transform 0.12s ease;
+}
+
+.ui .pause-card .bar:hover,
+.ui .pause-card .bar:focus-within,
+.ui .pause-card .bar:focus-visible
+{
+    filter: brightness(1.18);
+    outline: 2px solid rgba(255, 215, 106, 0.8);
+    outline-offset: 1px;
+}
+
+.ui .pause-card .bar:active
+{
+    transform: translateY(1px);
+    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.ui .pause-card .pause-resume
+{
+    height: 52px;
+    background: linear-gradient(180deg, #e98d3d, #c8691f);
+    font-size: 17px;
+}
+
+.ui .pause-grid
+{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.ui .pause-tabs
+{
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.ui .pause-tabs button
+{
+    height: 34px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.65);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ui .pause-tabs button[aria-selected="true"]
+{
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffd76a;
+}
+
+.ui .pause-tab
+{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* a slider: the bar fills up to its value, the words sit on top, and the whole bar is the track */
+.ui .pause-card .bar.is-slider
+{
+    padding: 0;
+    --fill: 50%;
+    background:
+        linear-gradient(90deg, rgba(255, 215, 106, 0.3) var(--fill), transparent var(--fill)),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05));
+}
+
+.ui .pause-card .bar.is-slider::after
+{
+    content: '';
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: clamp(4px, calc(var(--fill) - 4px), calc(100% - 12px));
+    width: 8px;
+    border-radius: 4px;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}
+
+.ui .bar.is-slider input
+{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+}
+
+.ui .bar-text
+{
+    position: relative;
+    z-index: 1; /* the words stay readable over a slider's handle */
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(30, 30, 30, 0.35);
+    pointer-events: none;
+}
+
+.ui .bar.is-toggle input
+{
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ui .bar.is-toggle.is-on
+{
+    background: linear-gradient(180deg, rgba(233, 141, 61, 0.85), rgba(200, 105, 31, 0.85));
+}
+
+/* the seed, in the options' Valley tab */
+.ui .pause-card .seed
+{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+}
+
+.ui .pause-card .seed label
+{
+    font-size: 14px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.ui .pause-card .seed input
+{
+    flex: 1;
+    width: auto;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.3);
+    color: #ffffff;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    user-select: text;
+}
+
+.ui .pause-card .seed input:focus
+{
+    outline: none;
+    border-color: rgba(255, 215, 106, 0.8);
+}
+
+.ui .pause-card .seed .seed-go
+{
+    width: 64px;
+    background: linear-gradient(180deg, #e98d3d, #c8691f);
+}
+
+.ui .pause-note
+{
+    margin: 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.ui .pause-card .pause-done
+{
+    margin-top: 6px;
+}
+
+/* first steps: a gentle hint at the start, each part fading as it is learned */
+.ui .first-steps
+{
+    position: absolute;
+    left: 50%;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 18px;
+    max-width: calc(100vw - 100px);
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: rgba(18, 22, 26, 0.55);
+    backdrop-filter: blur(4px);
+    font-size: 13px;
+    white-space: nowrap;
+    opacity: 1;
+    transition: opacity 1.2s ease;
+}
+
+.ui .first-steps[hidden]
+{
+    display: none;
+}
+
+.ui .first-steps.is-leaving
+{
+    opacity: 0;
+}
+
+.ui .first-steps .step
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    transition: opacity 0.8s ease;
+}
+
+.ui .first-steps .step.is-done
+{
+    opacity: 0.35;
+}
+
+.ui .first-steps .step.is-done::after
+{
+    content: '✓';
+    margin-left: 4px;
+    color: #9dffb0;
+}
+
+.ui .first-steps .key,
+.ui .help-panel .key
+{
+    --key-size: 18px;
+    width: auto;
+    min-width: var(--key-size);
+    height: var(--key-size);
+    padding: 0 3px;
+    margin-right: 2px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 4px;
+    font-size: 11px;
+    box-sizing: border-box;
+}
+
+.ui .help-button
+{
+    position: absolute;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(18, 22, 26, 0.55);
+    backdrop-filter: blur(4px);
+    color: #ffffff;
+    font: 700 16px/1 inherit;
+    cursor: pointer;
+    pointer-events: auto;
+    opacity: 0.75;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.ui .help-button:hover,
+.ui .help-button:focus-visible
+{
+    opacity: 1;
+    transform: scale(1.08);
+}
+
+.ui .help-panel
+{
+    position: absolute;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(58px + env(safe-area-inset-bottom));
+    width: min(380px, calc(100vw - 28px));
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    padding: 0 0 12px;
+    border-radius: 14px;
+    background: rgba(18, 22, 26, 0.94);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    pointer-events: auto;
+    z-index: 3;
+}
+
+.ui .help-panel[hidden]
+{
+    display: none;
+}
+
+.ui .help-list
+{
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 14px;
+    margin: 6px 16px 0;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.ui .help-list dt
+{
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.ui .help-list dd
+{
+    margin: 0;
+}
+
+.ui .help-extra
+{
+    margin: 14px 16px 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.ui a
+{
+    color: inherit;
+}
+
+.ui .group
+{
+    display: flex;
+}
+
+.ui .element
+{
+    display: flex;
+    align-items: center;
+    margin-right: 10px;
+}
+
+.ui .keys
+{
+    --key-size: 15px;
+    --key-margin: 2px;
+
+    font-size: 0;
+    margin-right: 2px;
+    white-space: nowrap;
+}
+
+.ui .keys.is-arrows
+{
+    position: relative;
+}
+
+.ui .keys.is-arrows .key:last-child
+{
+    position: absolute;
+    bottom: calc(100% + var(--key-margin));
+    left: calc(var(--key-size) + var(--key-margin));
+}
+
+.ui .key
+{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--key-size);
+    height: var(--key-size);
+    margin-right: var(--key-margin);
+    border: 1px solid #ffffff;
+    font-size: 9px;
+}
+html, body
+{
+    margin: 0;
+    background: #222222;
+    overscroll-behavior: none;
+}
+
+.ui .key.wide
+{
+    width: auto;
+    padding: 0 4px;
+}
+
+.ui .top-bar
+{
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    font-size: 13px;
+}
+
+.ui .top-bar form
+{
+    pointer-events: auto;
+}
+
+.ui .top-left
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap; /* badges wrap as a whole onto a second row, never mid-label */
+}
+
+.ui .seed
+{
+    flex-shrink: 0;
+}
+
+.ui .character-button,
+.ui .weather-label
+{
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    font: inherit;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.ui .character-button:hover,
+.ui .character-button:focus-visible,
+.ui .weather-label:hover,
+.ui .weather-label:focus-visible
+{
+    background: rgba(0, 0, 0, 0.7);
+}
+
+.ui .camp-pointer
+{
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffd2a8;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ui .camp-pointer[hidden]
+{
+    display: none;
+}
+
+.ui .camp-arrow
+{
+    display: inline-block;
+    color: #ff9a3c;
+}
+
+.ui .favour-pointer,
+.ui .camp-friends
+{
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ui .favour-pointer
+{
+    color: #ffe08a;
+}
+
+.ui .favour-pointer[hidden]
+{
+    display: none;
+}
+
+.ui .favour-arrow
+{
+    display: inline-block;
+    color: #ffd24a;
+}
+
+.ui .camp-friends.is-done
+{
+    color: #ffd76a;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.ui .finale-card,
+.ui .start-card
+{
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(480px, calc(100vw - 24px));
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    padding: 0 0 16px;
+    border-radius: 14px;
+    background: rgba(18, 22, 26, 0.94);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 0 0 1px rgba(255, 215, 106, 0.35), 0 12px 40px rgba(0, 0, 0, 0.5);
+    pointer-events: auto;
+    user-select: text;
+    z-index: 3;
+}
+
+.ui .finale-card h2,
+.ui .start-card h2
+{
+    color: #ffd76a;
+}
+
+.ui .finale-text
+{
+    margin: 4px 16px 0;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.ui .finale-stats
+{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    margin: 12px 16px 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+}
+
+.ui .finale-stats strong
+{
+    display: block;
+    font-size: 20px;
+    color: #bff1ff;
+}
+
+.ui .finale-card .favour-buttons,
+.ui .start-card .favour-buttons
+{
+    flex-wrap: wrap;
+    padding: 0 16px;
+}
+
+.ui .camp-friends.is-pulsing
+{
+    animation: echo-pulse 0.6s ease-out;
+}
+
+.ui .favour-list
+{
+    position: absolute;
+    top: 56px;
+    left: 12px;
+    margin: 0;
+    padding: 8px 12px;
+    list-style: none;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.4);
+    font-size: 13px;
+    line-height: 1.5;
+    max-width: min(320px, calc(100vw - 24px));
+}
+
+.ui .favour-list[hidden]
+{
+    display: none;
+}
+
+.ui .favour-list .who
+{
+    font-weight: 700;
+    color: #ffe08a;
+}
+
+.ui .favour-list .how
+{
+    opacity: 0.75;
+}
+
+/* Q: pick up a found thing, or set the carried one down */
+.ui .carry-prompt,
+.ui .throw-prompt
+{
+    position: absolute;
+    left: 50%;
+    bottom: 140px;
+    transform: translateX(-50%);
+    padding: 7px 13px;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(58, 44, 30, 0.7);
+    color: #fff6e6;
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.ui .carry-prompt[hidden],
+.ui .throw-prompt[hidden]
+{
+    display: none;
+}
+
+.ui .carry-prompt .key,
+.ui .throw-prompt .key
+{
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 5px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.ui .pause-tabs.is-two
+{
+    grid-template-columns: 1fr 1fr;
+}
+
+.ui .corners-journal .is-wish
+{
+    font-style: normal;
+}
+
+.ui .corners-journal .is-done
+{
+    color: #ffd76a;
+}
+
+.ui .talk-prompt
+{
+    position: absolute;
+    left: 50%;
+    bottom: 96px;
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.ui .talk-prompt[hidden],
+.ui .favour-card[hidden],
+.ui .favour-card [hidden]
+{
+    display: none;
+}
+
+.ui .talk-prompt .key
+{
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 5px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.ui .favour-card
+{
+    position: absolute;
+    left: 50%;
+    bottom: 84px;
+    transform: translateX(-50%);
+    width: min(460px, calc(100vw - 24px));
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: rgba(18, 22, 26, 0.9);
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+    user-select: text;
+    z-index: 2;
+}
+
+.ui .favour-who .favour-role
+{
+    opacity: 0.7;
+    font-size: 13px;
+}
+
+.ui .favour-text
+{
+    margin: 8px 0 0;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+.ui .favour-hint,
+.ui .favour-progress
+{
+    margin: 6px 0 0;
+    font-size: 13px;
+    opacity: 0.75;
+}
+
+.ui .favour-progress
+{
+    color: #ffe08a;
+    opacity: 1;
+}
+
+.ui .favour-buttons
+{
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.ui .favour-buttons:empty
+{
+    display: none;
+}
+
+.ui .favour-buttons button
+{
+    padding: 7px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ui .favour-buttons button.primary
+{
+    background: #d9792b;
+}
+
+.ui .lantern-pointer
+{
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffe9b0;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ui .lantern-pointer[hidden],
+.ui .stone-panel[hidden],
+.ui .finale-card[hidden],
+.ui .start-card[hidden],
+.ui .share-panel[hidden]
+{
+    display: none;
+}
+
+.ui .lantern-arrow
+{
+    display: inline-block;
+    color: #ffc94a;
+}
+
+.ui .stone-panel
+{
+    position: absolute;
+    left: 50%;
+    bottom: 84px;
+    transform: translateX(-50%);
+    width: min(480px, calc(100vw - 24px));
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+    border-radius: 14px;
+    background: rgba(18, 22, 26, 0.92);
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+    z-index: 2;
+}
+
+.ui .stone-balance
+{
+    margin: 0;
+    padding: 0 16px 6px;
+    color: #bff1ff;
+    font-size: 14px;
+}
+
+.ui .stone-list
+{
+    margin: 0;
+    padding: 0 10px 12px;
+    list-style: none;
+}
+
+.ui .stone-list li
+{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ui .stone-list .what
+{
+    flex: 1;
+    min-width: 0;
+}
+
+.ui .stone-list .name
+{
+    font-weight: 700;
+}
+
+.ui .stone-list .pips
+{
+    margin-left: 6px;
+    color: #ffd76a;
+    letter-spacing: 2px;
+}
+
+.ui .stone-list .about
+{
+    margin-top: 2px;
+    font-size: 13px;
+    opacity: 0.75;
+}
+
+.ui .stone-list button
+{
+    flex: none;
+    min-width: 92px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: #2a7f9e;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ui .stone-list button:disabled
+{
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.5);
+    cursor: default;
+}
+
+.ui .echoes
+{
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #bff1ff;
+    font-weight: 700;
+}
+
+.ui .echoes.is-pulsing
+{
+    animation: echo-pulse 0.5s ease-out;
+}
+
+@keyframes echo-pulse
+{
+    0% { transform: scale(1.25); background: rgba(159, 232, 255, 0.55); }
+    100% { transform: scale(1); }
+}
+
+.ui .power-badge
+{
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.6);
+    border: 2px solid currentColor;
+    font-weight: 700;
+}
+
+.ui .power-badge[hidden]
+{
+    display: none;
+}
+
+.ui .lookouts,
+.ui .spotted
+{
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.ui .lookouts.is-done
+{
+    color: #ffd76a;
+}
+
+/* a friend at camp, talking: a speech bubble over their head */
+.ui .chat-bubble
+{
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: 240px;
+    padding: 7px 11px 8px;
+    border-radius: 12px;
+    background: rgba(255, 252, 244, 0.95);
+    color: #2b2620;
+    font-size: 13px;
+    line-height: 1.35;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+    transform: translate(-50%, -100%);
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 1;
+}
+
+.ui .chat-bubble::after
+{
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -7px;
+    margin-left: -7px;
+    border: 7px solid transparent;
+    border-bottom: 0;
+    border-top-color: rgba(255, 252, 244, 0.95);
+}
+
+.ui .chat-bubble[hidden]
+{
+    display: none;
+}
+
+.ui .chat-bubble .chat-who
+{
+    display: block;
+    font-size: 11px;
+    color: #b0622a;
+}
+
+/* a remembered voice, heard: a pale card low in the middle, like a line of a letter */
+.ui .voice-card
+{
+    position: absolute;
+    left: 50%;
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    width: min(440px, calc(100vw - 32px));
+    padding: 12px 18px 11px;
+    border-radius: 14px;
+    background: rgba(32, 26, 48, 0.72);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(214, 196, 255, 0.25);
+    text-align: center;
+    transform: translate(-50%, 0);
+    opacity: 1;
+    transition: opacity 0.8s ease, transform 0.8s ease;
+    cursor: pointer;
+    z-index: 2;
+}
+
+.ui .voice-card[hidden]
+{
+    display: none;
+}
+
+.ui .voice-card.is-fading
+{
+    opacity: 0;
+    transform: translate(-50%, 8px);
+}
+
+.ui .voice-card .voice-chapter,
+.ui .voice-card .voice-count
+{
+    display: block;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: #cbb8ff;
+}
+
+.ui .voice-card .voice-chapter
+{
+    text-transform: uppercase;
+}
+
+.ui .voice-card .voice-text
+{
+    margin: 6px 0 7px;
+    font-size: 16px;
+    font-style: italic;
+    line-height: 1.4;
+    color: #f6f1ff;
+}
+
+.ui .voice-card .voice-count
+{
+    color: rgba(255, 255, 255, 0.5);
+}
+
+/* the journal of voices heard, in the pause menu */
+.ui .voices-journal
+{
+    max-height: min(52vh, 420px);
+    overflow-y: auto;
+    padding-right: 6px;
+    text-align: left;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(203, 184, 255, 0.4) transparent;
+}
+
+.ui .voices-journal h3
+{
+    display: flex;
+    justify-content: space-between;
+    margin: 10px 0 4px;
+    font-size: 13px;
+    color: #cbb8ff;
+}
+
+.ui .voices-journal h3.is-whole
+{
+    color: #ffd76a;
+}
+
+.ui .voices-journal ol
+{
+    margin: 0;
+    padding: 0 0 0 20px;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.ui .voices-journal li
+{
+    margin: 0 0 4px;
+    font-style: italic;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.ui .voices-journal li.is-unheard
+{
+    list-style: none;
+    margin-left: -20px;
+    font-style: normal;
+    color: rgba(255, 255, 255, 0.3);
+}
+
+/* toasts: little cards that slide in at the top right, as games do, stacking up to three */
+.ui .toasts
+{
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    width: min(320px, calc(100vw - 24px));
+    pointer-events: none;
+    z-index: 5;
+}
+
+.ui .toast-card
+{
+    --accent: #7f8ea3;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 9px 13px 9px 9px;
+    border-radius: 12px;
+    background: rgba(26, 23, 20, 0.86);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+    pointer-events: auto;
+    cursor: pointer;
+    animation: toast-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.ui .toast-card.is-leaving
+{
+    animation: toast-out 0.35s ease forwards;
+}
+
+.ui .toast-card.is-bumped
+{
+    animation: toast-bump 0.3s ease;
+}
+
+.ui .toast-icon
+{
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: rgba(20, 16, 12, 0.85);
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+
+.ui .toast-words
+{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.ui .toast-title
+{
+    font-size: 14px;
+    line-height: 1.25;
+}
+
+.ui .toast-detail
+{
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.ui .toast-detail[hidden]
+{
+    display: none;
+}
+
+@keyframes toast-in
+{
+    from { opacity: 0; transform: translateX(40px) scale(0.96); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes toast-out
+{
+    to { opacity: 0; transform: translateX(40px); }
+}
+
+@keyframes toast-bump
+{
+    40% { transform: scale(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+    .ui .toast-card,
+    .ui .toast-card.is-leaving,
+    .ui .toast-card.is-bumped
+    {
+        animation-name: none;
+    }
+    .ui .toast-card.is-leaving { opacity: 0; }
+}
+
+.ui .title
+{
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.ui .seed
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    text-decoration: none;
+    backdrop-filter: blur(4px);
+}
+
+.ui .seed input
+{
+    width: 120px;
+    padding: 3px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.1);
+    color: inherit;
+    font: inherit;
+}
+
+.ui .seed button
+{
+    padding: 3px 9px;
+    border: 0;
+    border-radius: 5px;
+    background: #d9792b;
+    color: #ffffff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ui .seed .seed-random,
+.ui .seed .seed-share
+{
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.ui .seed .seed-random
+{
+    padding: 3px 6px;
+}
+
+.ui .seed .seed-random:hover,
+.ui .seed .seed-share:hover
+{
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.ui .share-panel
+{
+    position: absolute;
+    top: 56px;
+    right: 12px;
+    width: min(360px, calc(100vw - 24px));
+    padding: 0 0 14px;
+    border-radius: 12px;
+    background: rgba(18, 22, 26, 0.94);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    pointer-events: auto;
+    user-select: text;
+    z-index: 3;
+}
+
+.ui .share-panel .share-text
+{
+    margin: 4px 14px 10px;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.ui .share-panel .share-link
+{
+    box-sizing: border-box;
+    width: calc(100% - 28px);
+    margin: 0 14px;
+    padding: 6px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #bff1ff;
+    font: 13px monospace;
+}
+
+.ui .share-panel .share-status
+{
+    margin: 8px 14px 0;
+    font-size: 13px;
+    color: #9dffb0;
+}
+
+.ui .loading
+{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.55);
+    font-size: 15px;
+    transition: opacity 0.6s;
+}
+
+.ui .loading.is-hidden
+{
+    opacity: 0;
+}
+
+.ui .touch-pad
+{
+    display: none;
+    position: absolute;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.ui .touch-pad button
+{
+    border: 0;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #ffffff;
+    font-size: 20px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ui .touch-pad button:active
+{
+    background: rgba(0, 0, 0, 0.7);
+}
+
+/* the movement pad sits under the left thumb */
+.ui .touch-move
+{
+    left: calc(14px + env(safe-area-inset-left));
+    grid-template-columns: repeat(3, 58px);
+    grid-template-rows: repeat(3, 58px);
+}
+
+.ui .touch-move [data-key="forward"] { grid-column: 2; grid-row: 1; }
+.ui .touch-move [data-key="strafeLeft"] { grid-column: 1; grid-row: 2; }
+.ui .touch-move [data-key="strafeRight"] { grid-column: 3; grid-row: 2; }
+.ui .touch-move [data-key="backward"] { grid-column: 2; grid-row: 3; }
+
+/* jump and run under the right thumb */
+.ui .touch-actions
+{
+    right: calc(14px + env(safe-area-inset-right));
+    grid-template-columns: 64px 84px;
+    grid-template-rows: 84px;
+    align-items: end;
+}
+
+.ui .touch-actions [data-key="boost"]
+{
+    height: 64px;
+    font-size: 14px;
+}
+
+.ui .touch-actions .big
+{
+    height: 84px;
+    border-radius: 50%;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+@media (pointer: coarse)
+{
+    .ui .touch-pad { display: grid; }
+    .ui .help-button,
+    .ui .help-panel { display: none; }
+    .ui .menu-button { right: max(14px, env(safe-area-inset-right)); bottom: auto; top: calc(96px + env(safe-area-inset-top)); }
+    .ui .postcard-button { right: max(14px, env(safe-area-inset-right)); bottom: auto; top: calc(138px + env(safe-area-inset-top)); }
+    .ui .first-steps { bottom: calc(232px + env(safe-area-inset-bottom)); }
+}
+
+/* Character picker */
+.ui .character-panel
+{
+    position: absolute;
+    top: 56px;
+    left: 12px;
+    right: 12px;
+    bottom: 48px;
+    max-width: 980px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    border-radius: 14px;
+    background: rgba(18, 22, 26, 0.88);
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+    user-select: text;
+    z-index: 2;
+}
+
+.ui .character-panel[hidden]
+{
+    display: none;
+}
+
+.ui .panel-head
+{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px 6px;
+}
+
+.ui .panel-head h2
+{
+    margin: 0;
+    font-size: 16px;
+}
+
+.ui .panel-head .close
+{
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.ui .character-list
+{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px;
+    padding: 8px 16px 16px;
+    overflow-y: auto;
+}
+
+.ui .character-card
+{
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.07);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui .character-card:hover,
+.ui .character-card:focus-visible
+{
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.ui .character-card.is-current
+{
+    border-color: #d9792b;
+}
+
+.ui .card-name
+{
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.ui .card-role
+{
+    color: #f0b27a;
+    font-weight: 600;
+}
+
+.ui .card-bio
+{
+    opacity: 0.8;
+    margin-bottom: 4px;
+}
+
+.ui .stat
+{
+    display: grid;
+    grid-template-columns: 36px 1fr;
+    align-items: center;
+    gap: 6px;
+}
+
+.ui .stat .bar
+{
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+}
+
+.ui .stat .bar span
+{
+    display: block;
+    height: 100%;
+    background: #a6c33c;
+}
+
+.ui .card-traits
+{
+    margin: 4px 0 0;
+    padding-left: 16px;
+}
+
+/* Narrow screens (phones): a compact top bar that wraps instead of running off the edge */
+@media (max-width: 640px)
+{
+    .ui .top-bar
+    {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 6px;
+        padding-left: max(8px, env(safe-area-inset-left));
+        padding-right: max(8px, env(safe-area-inset-right));
+        font-size: 12px;
+    }
+
+    .ui .top-left
+    {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .ui .title
+    {
+        display: none;
+    }
+
+    .ui .character-button,
+    .ui .weather-label,
+    .ui .spotted,
+    .ui .lookouts,
+    .ui .seed
+    {
+        padding: 5px 8px;
+    }
+
+    .ui .seed input
+    {
+        width: 72px;
+    }
+
+    .ui .toasts
+    {
+        top: calc(140px + env(safe-area-inset-top)); /* below the HUD and the favours under way */
+        left: 12px;
+        right: 60px; /* clear of the menu and postcard buttons */
+        width: auto;
+        align-items: stretch;
+    }
+
+    .ui .character-panel
+    {
+        top: 84px;
+        left: 6px;
+        right: 6px;
+        bottom: calc(232px + env(safe-area-inset-bottom)); /* clear of the touch controls */
+    }
+
+    .ui .character-list
+    {
+        grid-template-columns: 1fr;
+        padding: 6px 10px 12px;
+    }
+}
+
+/* Favours on touch screens and phones: above the touch pads, under the wrapped top bar */
+@media (pointer: coarse)
+{
+    .ui .favour-card,
+    .ui .talk-prompt
+    {
+        bottom: calc(196px + env(safe-area-inset-bottom));
+    }
+
+    .ui .talk-prompt
+    {
+        padding: 12px 18px;
+        font-size: 16px;
+    }
+
+    .ui .talk-prompt .key
+    {
+        display: none;
+    }
+
+    .ui .carry-prompt
+    {
+        bottom: calc(250px + env(safe-area-inset-bottom));
+        padding: 11px 16px;
+        font-size: 15px;
+    }
+
+    .ui .carry-prompt .key
+    {
+        display: none;
+    }
+}
+
+@media (max-width: 640px)
+{
+    .ui .favour-list
+    {
+        top: auto;
+        bottom: calc(150px + env(safe-area-inset-bottom));
+        font-size: 12px;
+    }
+
+    .ui .favour-card
+    {
+        bottom: calc(232px + env(safe-area-inset-bottom));
+    }
+}
+
+/* The echo stone panel on touch screens and phones: above the touch pads */
+@media (pointer: coarse)
+{
+    .ui .stone-panel
+    {
+        bottom: calc(196px + env(safe-area-inset-bottom));
+        max-height: calc(100vh - 300px);
+    }
+}
+
+/* ------------------------------------------------------------------ the HUD
+   Three things always on screen, top left, in one warm panel: who you are, the friends you have
+   brought home (the goal, with a ring that fills), and your echoes. The weather, animals spotted
+   and lookouts come up underneath for a few seconds when they change ("Show every count" in the
+   options keeps them up). The way to camp, a favour or a friend shows at the top in the middle,
+   only when it helps. */
+.visually-hidden
+{
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.ui .top-bar
+{
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    pointer-events: none;
+}
+
+.ui .hud
+{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px 7px 7px;
+    border-radius: 18px;
+    background: rgba(32, 26, 21, 0.62);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 0 0 1px rgba(255, 236, 205, 0.1);
+    color: #fff6e6;
+    white-space: nowrap;
+}
+
+.ui .hud-portrait
+{
+    --portrait: #e98d3d;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--portrait) 85%, white), var(--portrait));
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22);
+    color: #2b2016;
+    font: 800 22px/1 inherit;
+    cursor: pointer;
+    pointer-events: auto;
+    transition: transform 0.15s ease;
+}
+
+.ui .hud-portrait:hover,
+.ui .hud-portrait:focus-visible
+{
+    background: linear-gradient(160deg, color-mix(in srgb, var(--portrait) 70%, white), var(--portrait));
+    transform: scale(1.05);
+}
+
+.ui .hud-counts
+{
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ui .camp-friends.hud-hero
+{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    background: none;
+    font-weight: 400;
+}
+
+.ui .hud-ring
+{
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex: none;
+}
+
+.ui .hud-ring svg
+{
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+}
+
+.ui .hud-ring circle
+{
+    fill: none;
+    stroke-width: 3.5;
+}
+
+.ui .hud-ring .ring-track
+{
+    stroke: rgba(255, 246, 230, 0.16);
+}
+
+.ui .hud-ring .ring-fill
+{
+    stroke: #ffb86b;
+    stroke-linecap: round;
+    stroke-dasharray: 0 100;
+    transition: stroke-dasharray 0.8s ease;
+}
+
+.ui .hud-ring .hud-icon
+{
+    color: #ffd2a0;
+    transform: scale(0.75);
+}
+
+.ui .hud-icon
+{
+    display: grid;
+    place-items: center;
+    flex: none;
+}
+
+.ui .hud-words
+{
+    display: flex;
+    flex-direction: column;
+    line-height: 1.05;
+}
+
+.ui .hud-number strong
+{
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.ui .friends-total
+{
+    font-size: 14px;
+    color: rgba(255, 246, 230, 0.6);
+}
+
+.ui .hud-caption
+{
+    font-size: 11px;
+    color: rgba(255, 246, 230, 0.62);
+    letter-spacing: 0.02em;
+}
+
+.ui .echoes.hud-echoes
+{
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 7px;
+    padding: 0;
+    background: none;
+    color: #bff1ff;
+}
+
+.ui .hud-echoes strong
+{
+    font-size: 16px;
+    font-weight: 800;
+}
+
+.ui .hud-echoes .hud-caption
+{
+    margin-left: 1px;
+    color: rgba(191, 241, 255, 0.6);
+}
+
+.ui .echoes.hud-echoes.is-pulsing,
+.ui .camp-friends.hud-hero.is-pulsing
+{
+    animation: hud-pulse 0.5s ease-out;
+}
+
+@keyframes hud-pulse
+{
+    0% { transform: scale(1.15); filter: brightness(1.5); }
+    100% { transform: scale(1); filter: none; }
+}
+
+.ui .camp-friends.hud-hero.is-done .hud-number strong,
+.ui .camp-friends.hud-hero.is-done .ring-fill
+{
+    color: #ffd76a;
+    stroke: #ffd76a;
+}
+
+.ui .camp-friends.hud-hero.is-done
+{
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+/* now and then: small pills beside the panel */
+.ui .hud-status
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: 46vw;
+}
+
+.ui .hud-status > *
+{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(32, 26, 21, 0.55);
+    backdrop-filter: blur(4px);
+    color: #fff6e6;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.ui .hud-status .power-badge
+{
+    border: 2px solid currentColor;
+}
+
+.ui .hud-extra
+{
+    opacity: 0;
+    transform: translateX(-8px);
+    visibility: hidden;
+    position: absolute; /* takes no room until it shows */
+    transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+}
+
+.ui .hud-extra.is-flashing,
+.ui.hud-all .hud-extra
+{
+    position: static;
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.ui .weather-label.hud-extra
+{
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.ui .lookouts.is-done
+{
+    color: #ffd76a;
+}
+
+/* the way to somewhere, at the top in the middle */
+.ui .hud-compass
+{
+    position: fixed; /* the middle of the screen, not of the bar it sits in */
+    top: max(12px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+}
+
+.ui .hud-compass > *
+{
+    padding: 7px 13px;
+    border-radius: 999px;
+    background: rgba(32, 26, 21, 0.6);
+    backdrop-filter: blur(4px);
+    font-size: 14px;
+    animation: hud-in 0.25s ease both;
+}
+
+@keyframes hud-in
+{
+    from { opacity: 0; transform: translateY(-6px); }
+}
+
+.ui .favour-list
+{
+    top: calc(max(12px, env(safe-area-inset-top)) + 70px);
+}
+
+@media (max-width: 640px)
+{
+    /* small screens: the favour list sits low (see above), not stretched from the HUD down */
+    .ui .favour-list
+    {
+        top: auto;
+    }
+
+    .ui .hud
+    {
+        gap: 8px;
+        padding: 5px 11px 5px 5px;
+    }
+
+    .ui .hud-portrait
+    {
+        width: 40px;
+        height: 40px;
+        font-size: 19px;
+    }
+
+    .ui .hud-compass
+    {
+        top: calc(max(12px, env(safe-area-inset-top)) + 62px);
+        left: auto;
+        right: 60px; /* clear of the menu and postcard buttons */
+        transform: none;
+        flex-direction: column;
+        align-items: flex-end;
+    }
+
+    .ui .top-bar
+    {
+        flex-wrap: wrap;
+        right: 60px;
+    }
+
+    .ui .hud-status
+    {
+        max-width: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+    .ui .hud-extra,
+    .ui .hud-compass > *,
+    .ui .hud-portrait
+    {
+        transition: opacity 0.2s ease;
+        transform: none;
+        animation: none;
+    }
+}
+
+/* character portraits: each character's own face, drawn from their model (portraits.js) */
+.ui .hud-portrait.has-portrait
+{
+    background-size: 118%;
+    background-position: center 40%;
+    background-repeat: no-repeat;
+    background-color: var(--portrait);
+}
+
+.ui .hud-portrait.has-portrait .portrait-letter
+{
+    visibility: hidden;
+}
+
+.ui .character-card .card-face
+{
+    display: block;
+    width: 64px;
+    height: 64px;
+    margin: 0 0 6px;
+    border-radius: 14px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--portrait, #e98d3d) 80%, white), var(--portrait, #e98d3d));
+    background-size: 118%;
+    background-position: center 40%;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+}
+
+/* the compass pointers (camp, a favour, the lantern): a little dial whose arrow turns the way to go,
+   with where it points in bold and how far underneath */
+.ui .hud-compass > .way
+{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 5px 14px 5px 5px;
+    border-radius: 999px;
+    background: rgba(32, 26, 21, 0.66);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 0 0 1px rgba(255, 236, 205, 0.1);
+    color: #fff6e6;
+    white-space: nowrap;
+}
+
+.ui .hud-compass > .way[hidden]
+{
+    display: none;
+}
+
+.ui .way-dial
+{
+    --way: #ff9a3c;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, rgba(255, 246, 230, 0.16), rgba(255, 246, 230, 0.05));
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--way) 55%, transparent);
+}
+
+/* a tick at the top of the dial: "ahead" */
+.ui .way-dial::before
+{
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 2px;
+    height: 4px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: rgba(255, 246, 230, 0.45);
+}
+
+.ui .way .way-arrow
+{
+    display: grid;
+    place-items: center;
+    color: var(--way);
+    transition: transform 0.15s linear;
+}
+
+.ui .favour-pointer .way-dial { --way: #ffd24a; }
+.ui .lantern-pointer .way-dial { --way: #ffc94a; }
+
+.ui .way-words
+{
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+}
+
+.ui .way-name
+{
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.ui .way-distance
+{
+    font-size: 12px;
+    color: rgba(255, 246, 230, 0.65);
+    font-variant-numeric: tabular-nums;
+}
+
+/* faces: a character's portrait, or their colour and initial until it is drawn (showFace) */
+.ui .face
+{
+    --portrait: #e98d3d;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background-color: var(--portrait);
+    background-size: 118%;
+    background-position: center 40%;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+    color: #2b2016;
+    font-weight: 800;
+    font-size: 18px;
+    line-height: 1;
+    overflow: hidden;
+}
+
+.ui .face.has-portrait
+{
+    color: transparent;
+}
+
+.ui .favour-who
+{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ui .favour-names
+{
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.ui .favour-list li
+{
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ui .face.list-face
+{
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-size: 11px;
+    box-shadow: none;
+}
+
+.ui .chat-bubble .chat-head
+{
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 2px;
+}
+
+.ui .face.chat-face
+{
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    font-size: 12px;
+    box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ the title screen
+   The valley carries on behind, softened; the menu sits on the left in a warm column. */
+.ui.is-title > :not(.title-screen):not(.pause-menu):not(.character-panel):not(.loading)
+{
+    visibility: hidden;
+}
+
+.ui.is-title .loading
+{
+    display: none;
+}
+
+.ui .title-screen
+{
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
+    background: linear-gradient(90deg, rgba(26, 20, 15, 0.72) 0%, rgba(26, 20, 15, 0.45) 32%, rgba(26, 20, 15, 0) 62%);
+    pointer-events: auto;
+    z-index: 15;
+    animation: title-in 0.6s ease both;
+}
+
+.ui .title-screen[hidden]
+{
+    display: none;
+}
+
+@keyframes title-in
+{
+    from { opacity: 0; }
+}
+
+.ui .title-column
+{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(340px, 100%);
+}
+
+.ui .title-logo
+{
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    color: #ffe7b8;
+    font-size: 64px;
+    font-weight: 900;
+    line-height: 0.92;
+    letter-spacing: -0.01em;
+    text-shadow: 0 3px 0 #b0622a, 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.ui .title-logo span
+{
+    color: #ffffff;
+    text-shadow: 0 3px 0 #5f8f3a, 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.ui .title-tagline
+{
+    margin: 4px 0 22px;
+    color: rgba(255, 246, 230, 0.85);
+    font-size: 16px;
+    font-style: italic;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.ui .title-buttons
+{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ui .title-row
+{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.ui .title-button
+{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 46px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(255, 246, 230, 0.18), rgba(255, 246, 230, 0.09));
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(4px);
+    color: #fff6e6;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.ui .title-button:hover,
+.ui .title-button:focus-visible
+{
+    filter: brightness(1.15);
+    transform: translateX(4px);
+    outline: none;
+}
+
+.ui .title-button:focus-visible
+{
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28), 0 0 0 2px #ffd76a;
+}
+
+.ui .title-button.is-primary
+{
+    flex-direction: column;
+    gap: 2px;
+    min-height: 64px;
+    background: linear-gradient(180deg, #f0a052, #c8691f);
+    box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 6px 18px rgba(200, 105, 31, 0.35);
+}
+
+.ui .title-play-text
+{
+    font-size: 22px;
+    font-weight: 900;
+}
+
+.ui .title-play-sub
+{
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.ui .face.title-face
+{
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.ui .title-foot
+{
+    margin: 14px 0 0;
+    color: rgba(255, 246, 230, 0.55);
+    font-size: 12px;
+}
+
+.ui .credits-panel
+{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(460px, calc(100vw - 24px));
+    padding: 0 0 16px;
+    border-radius: 14px;
+    background: rgba(26, 22, 18, 0.95);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+    color: #fff6e6;
+}
+
+.ui .credits-panel[hidden]
+{
+    display: none;
+}
+
+.ui .credits-list
+{
+    margin: 6px 16px 12px;
+    padding: 0;
+    list-style: none;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.ui .credits-list li
+{
+    margin-bottom: 7px;
+}
+
+.ui .credits-list strong
+{
+    display: block;
+    color: #ffd76a;
+}
+
+.ui .credits-panel .pause-note
+{
+    margin: 0 16px;
+}
+
+.ui.is-title .character-panel
+{
+    z-index: 16;
+}
+
+@media (max-width: 640px)
+{
+    .ui .title-screen
+    {
+        align-items: flex-end;
+        padding: 20px 16px max(28px, env(safe-area-inset-bottom));
+        background: linear-gradient(0deg, rgba(26, 20, 15, 0.78) 0%, rgba(26, 20, 15, 0.4) 55%, rgba(26, 20, 15, 0) 85%);
+    }
+
+    .ui .title-column
+    {
+        width: 100%;
+    }
+
+    .ui .title-logo
+    {
+        font-size: 48px;
+    }
+
+    .ui .title-tagline
+    {
+        margin-bottom: 14px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+    .ui .title-screen { animation: none; }
+    .ui .title-button:hover, .ui .title-button:focus-visible { transform: none; }
+}
+
+/* the friends tracker in the Journal */
+.ui .friends-list
+{
+    max-height: min(52vh, 420px);
+    overflow-y: auto;
+    margin: 0;
+    padding: 0 6px 0 0;
+    list-style: none;
+    text-align: left;
+    scrollbar-width: thin;
+}
+
+.ui .friends-list .friend
+{
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 2px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ui .friends-list .face.list-face
+{
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+}
+
+.ui .friends-list .friend-words
+{
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 1.3;
+}
+
+.ui .friends-list .friend-words span
+{
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.ui .friends-list .is-helping .friend-words span
+{
+    color: #ffd76a;
+}
+
+.ui .friends-list .is-home
+{
+    opacity: 0.6;
+}
+
+.ui .camp-friends.hud-hero
+{
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+/* phones: the portrait opens a small sheet; the menu, postcard and help buttons step aside */
+.ui .hud-sheet
+{
+    position: absolute;
+    top: calc(max(12px, env(safe-area-inset-top)) + 72px);
+    left: max(12px, env(safe-area-inset-left));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 170px;
+    padding: 8px;
+    border-radius: 16px;
+    background: rgba(32, 26, 21, 0.9);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    pointer-events: auto;
+    z-index: 6;
+    animation: hud-in 0.18s ease both;
+}
+
+.ui .hud-sheet[hidden]
+{
+    display: none;
+}
+
+.ui .hud-sheet-item
+{
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 11px;
+    background: rgba(255, 246, 230, 0.1);
+    color: #fff6e6;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui .hud-sheet-item:focus-visible,
+.ui .hud-sheet-item:active
+{
+    background: rgba(255, 246, 230, 0.2);
+    outline: none;
+}
+
+@media (pointer: coarse), (max-width: 640px)
+{
+    .ui .menu-button,
+    .ui .postcard-button,
+    .ui .help-button
+    {
+        display: none;
+    }
+
+    /* the compass can sit at the right edge now the buttons are gone */
+    .ui .hud-compass
+    {
+        right: 12px;
+    }
+
+    .ui .toasts
+    {
+        right: 12px;
+    }
+}
+
+/* first steps: one hint at a time */
+.ui .first-steps .step:not(.is-now)
+{
+    display: none;
+}
+
+/* the throw prompt sits just above the carry one */
+.ui .throw-prompt
+{
+    bottom: 182px;
+}
+
+/* the hotbar: five slots along the bottom, the selected one held in the hands */
+.ui .hotbar
+{
+    position: absolute;
+    left: 50%;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    gap: 5px;
+    padding: 5px;
+    border-radius: 14px;
+    background: rgba(32, 26, 21, 0.55);
+    backdrop-filter: blur(4px);
+    pointer-events: auto;
+}
+
+.ui .hotbar-slot
+{
+    position: relative;
+    width: 50px;
+    height: 50px;
+    border: 2px solid rgba(255, 246, 230, 0.18);
+    border-radius: 10px;
+    background: rgba(255, 246, 230, 0.08);
+    color: #fff6e6;
+    font: inherit;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.ui .hotbar-slot.is-selected
+{
+    border-color: #ffe08a;
+    background: rgba(255, 224, 138, 0.2);
+    transform: translateY(-3px);
+}
+
+.ui .hotbar-slot .slot-key
+{
+    position: absolute;
+    top: 2px;
+    left: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.55;
+}
+
+.ui .hotbar-slot .slot-icon
+{
+    font-size: 25px;
+    line-height: 46px;
+}
+
+.ui .hotbar-slot .slot-count
+{
+    position: absolute;
+    right: 4px;
+    bottom: 1px;
+    font-size: 13px;
+    font-weight: 800;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.ui .hotbar-name
+{
+    position: absolute;
+    left: 50%;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    padding: 3px 10px;
+    border-radius: 8px;
+    background: rgba(32, 26, 21, 0.55);
+    color: #fff6e6;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: opacity 0.4s ease;
+}
+
+.ui .hotbar-name.is-gone
+{
+    opacity: 0;
+}
+
+/* the first-steps hint and the prompts sit above the hotbar */
+.ui .first-steps
+{
+    bottom: calc(108px + env(safe-area-inset-bottom));
+}
+
+@media (pointer: coarse), (max-width: 640px)
+{
+    /* phones: between the thumbs' pads, a little smaller */
+    .ui .hotbar
+    {
+        gap: 3px;
+        padding: 3px;
+    }
+
+    .ui .hotbar-slot
+    {
+        width: 38px;
+        height: 38px;
+    }
+
+    .ui .hotbar-slot .slot-icon
+    {
+        font-size: 19px;
+        line-height: 34px;
+    }
+
+    .ui .hotbar-slot .slot-key
+    {
+        display: none;
+    }
+
+
+}
+
+/* touch screens: the hotbar and its prompts sit above the thumbs' pads */
+@media (pointer: coarse)
+{
+    .ui .hotbar
+    {
+        bottom: calc(222px + env(safe-area-inset-bottom));
+    }
+
+    .ui .hotbar-name,
+    .ui .carry-prompt
+    {
+        bottom: calc(272px + env(safe-area-inset-bottom));
+    }
+
+    .ui .throw-prompt
+    {
+        bottom: calc(312px + env(safe-area-inset-bottom));
+    }
+
+    .ui .first-steps
+    {
+        bottom: calc(356px + env(safe-area-inset-bottom));
+    }
+}
+
+/* building: the panel of pieces, and the bar while placing one */
+.ui .build-panel
+{
+    position: absolute;
+    left: 50%;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(560px, calc(100vw - 24px));
+    padding: 12px;
+    border-radius: 16px;
+    background: rgba(32, 26, 21, 0.9);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    color: #fff6e6;
+    pointer-events: auto;
+    animation: hud-in 0.18s ease both;
+}
+
+.ui .build-panel[hidden],
+.ui .build-bar[hidden]
+{
+    display: none;
+}
+
+.ui .build-head
+{
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.ui .build-tip
+{
+    font-size: 12px;
+    opacity: 0.7;
+}
+
+.ui .build-list
+{
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 6px;
+    max-height: min(46vh, 330px);
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.ui .build-item
+{
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 8px;
+    align-items: center;
+    padding: 8px 10px;
+    border: 2px solid transparent;
+    border-radius: 11px;
+    background: rgba(255, 246, 230, 0.1);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui .build-item:hover,
+.ui .build-item:focus-visible
+{
+    border-color: #ffe08a;
+    outline: none;
+}
+
+.ui .build-item.is-short
+{
+    opacity: 0.5;
+}
+
+.ui .build-icon
+{
+    grid-row: span 2;
+    font-size: 22px;
+}
+
+.ui .build-name
+{
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.ui .build-needs
+{
+    font-size: 11px;
+    opacity: 0.75;
+}
+
+.ui .build-close
+{
+    margin-top: 8px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: rgba(255, 246, 230, 0.12);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ui .build-bar
+{
+    position: absolute;
+    left: 50%;
+    bottom: calc(86px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 10px;
+    max-width: calc(100vw - 24px);
+    padding: 8px 12px;
+    border-radius: 14px;
+    background: rgba(32, 26, 21, 0.8);
+    color: #fff6e6;
+    font-size: 13px;
+    font-weight: 700;
+    pointer-events: auto;
+}
+
+.ui .build-problem
+{
+    color: #ffb3a6;
+}
+
+.ui .build-bar:not(.is-blocked) .build-problem
+{
+    display: none;
+}
+
+.ui .build-keys
+{
+    display: flex;
+    gap: 5px;
+}
+
+.ui .build-keys button
+{
+    padding: 5px 9px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 246, 230, 0.14);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ui .build-keys .key,
+.ui .build-close .key
+{
+    display: inline-block;
+    min-width: 16px;
+    padding: 0 4px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 4px;
+    font-size: 11px;
+}
+
+@media (pointer: coarse)
+{
+    .ui .build-panel,
+    .ui .build-bar
+    {
+        bottom: calc(272px + env(safe-area-inset-bottom));
+    }
+
+    .ui .build-keys .key,
+    .ui .build-close .key
+    {
+        display: none;
+    }
+}
+
+/* while building, the first-steps hint steps aside for the build panel and bar */
+.ui:has(.build-panel:not([hidden])) .first-steps,
+.ui:has(.build-bar:not([hidden])) .first-steps
+{
+    display: none;
+}

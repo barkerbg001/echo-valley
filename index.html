@@ -1,19 +1,331 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f3e6cf" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%23d9792b%22/%3E%3Ccircle cx=%2232%22 cy=%2236%22 r=%2213%22 fill=%22%23fff%22/%3E%3Cpath d=%22M32 23c0-8 6-12 12-12 0 7-5 12-12 12z%22 fill=%22%23fff%22/%3E%3C/svg%3E" />
-    <title>Echo Valley — explore a living planet</title>
-    <meta name="description" content="Open-source browser world: explore a procedural living planet, build your own maps, or free-roam an endless valley. No sign-up, runs offline." />
-    <meta property="og:title" content="Echo Valley" />
-    <meta property="og:description" content="Explore a procedural living planet, build maps, or free-roam an endless valley — in your browser." />
-    <meta property="og:image" content="/social/share-1200x630.png" />
-    <meta name="twitter:card" content="summary_large_image" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#222222" />
+        <title>Echo Valley</title>
+        <meta name="description" content="A cosy exploration game in your browser: help the friends scattered across a valley, bring them home to your campfire and end the night with a festival. Free and open source.">
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="Echo Valley">
+        <meta property="og:description" content="Help the friends scattered across a valley and bring them home to your campfire. A cosy exploration game in your browser.">
+        <meta property="og:image" content="./social/share-1200x630.png">
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="./social/share-1200x600.png">
+    </head>
+    <body>
+        <div class="game">
+            <div class="ui">
+                <div class="top-bar">
+                    <h1 class="title visually-hidden">Echo Valley</h1>
+                    <!-- always on screen: who you are, the friends you have brought home, and your echoes -->
+                    <div class="hud" data-testid="hud">
+                        <button class="character-button hud-portrait" type="button" data-testid="character" title="Choose a character (G cycles)" aria-haspopup="dialog" aria-label="Choose a character"><span class="portrait-letter">?</span></button>
+                        <div class="hud-counts">
+                            <div class="camp-friends hud-hero" data-testid="camp-friends" title="Friends you have brought home: click for the list of everyone" role="button" tabindex="0">
+                                <span class="hud-ring" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="ring-track" cx="20" cy="20" r="17"/><circle class="ring-fill" cx="20" cy="20" r="17" pathLength="100"/></svg><span class="hud-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L3 19h18z"/><path d="M12 4v15M9.5 19l2.5-5 2.5 5"/></svg></span></span>
+                                <span class="hud-words"><span class="hud-number"><strong class="friends-count">0</strong><span class="friends-total"> / 17</span></span><span class="hud-caption">friends home</span></span>
+                            </div>
+                            <div class="echoes hud-echoes" data-testid="echoes" title="Echoes to spend at the echo stone in camp"><span class="hud-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9"/><path d="M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg></span><strong class="echo-count">0</strong><span class="hud-caption">echoes</span></div>
+                        </div>
+                    </div>
+                    <!-- on phones: the portrait opens this, in place of the buttons round the edge -->
+                    <div class="hud-sheet" role="menu" aria-label="Menu" data-testid="hud-sheet" hidden>
+                        <button class="hud-sheet-item" type="button" role="menuitem" data-sheet="menu">Menu</button>
+                        <button class="hud-sheet-item" type="button" role="menuitem" data-sheet="journal">Journal</button>
+                        <button class="hud-sheet-item" type="button" role="menuitem" data-sheet="postcard">Postcard</button>
+                        <button class="hud-sheet-item" type="button" role="menuitem" data-sheet="character">Character</button>
+                        <button class="hud-sheet-item" type="button" role="menuitem" data-sheet="build">Build</button>
+                    </div>
+                    <!-- now and then: what is going on right now -->
+                    <div class="hud-status">
+                        <div class="power-badge" data-testid="power" hidden></div>
+                        <button class="weather-label hud-extra" type="button" data-testid="weather" title="Next weather (N)"><span class="hud-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4"/><path d="M8 13a4 4 0 0 1 7.4-2.1"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.6A3 3 0 0 0 8 20z"/></svg></span><span class="weather-text">Clear</span></button>
+                        <div class="spotted hud-extra" data-testid="spotted" title="Wildlife you have spotted"><span class="hud-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg></span><span class="spotted-text">Spotted 0 / 4</span></div>
+                        <div class="lookouts hud-extra" data-testid="lookouts" title="Sky lookouts you have climbed: the floating islands round the valley"><span class="hud-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20l6-10 4 6 3-4 5 8z"/><path d="M14 3v6M14 3l4 1.5L14 6"/></svg></span><span class="lookouts-text">Lookouts 0 / 4</span></div>
+                    </div>
+                    <!-- the way to somewhere, at the top in the middle, only when it helps -->
+                    <div class="hud-compass">
+                        <div class="camp-pointer way" data-testid="camp" title="The way back to camp: follow the smoke" hidden><span class="way-dial"><span class="camp-arrow way-arrow"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l6.5 16-6.5-3.6L5.5 19z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span></span><span class="camp-label way-words"><strong class="way-name">Camp</strong><span class="way-distance"></span></span></div>
+                        <div class="favour-pointer way" data-testid="favour-pointer" title="Where your favour leads: follow the beam of light" hidden><span class="way-dial"><span class="favour-arrow way-arrow"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l6.5 16-6.5-3.6L5.5 19z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span></span><span class="favour-label way-words"><strong class="way-name"></strong><span class="way-distance"></span></span></div>
+                        <div class="lantern-pointer way" data-testid="lantern" title="Your lantern: the way to someone with a favour to ask" hidden><span class="way-dial"><span class="lantern-arrow way-arrow"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l6.5 16-6.5-3.6L5.5 19z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg></span></span><span class="lantern-label way-words"><strong class="way-name"></strong><span class="way-distance"></span></span></div>
+                    </div>
+                </div>
+                <div class="share-panel" role="dialog" aria-label="Share this valley" data-testid="share-panel" hidden>
+                    <div class="panel-head">
+                        <h2>Share this valley</h2>
+                        <button class="close" type="button" aria-label="Close">✕</button>
+                    </div>
+                    <p class="share-text"></p>
+                    <input class="share-link" type="text" readonly aria-label="Link to this valley" />
+                    <p class="share-status"></p>
+                </div>
+                <div class="loading" data-testid="loading">Growing the valley…</div>
+                <div class="character-panel" role="dialog" aria-label="Choose a character" data-testid="character-panel" hidden>
+                    <div class="panel-head">
+                        <h2>Choose a character</h2>
+                        <button class="close" type="button" aria-label="Close">✕</button>
+                    </div>
+                    <div class="character-list"></div>
+                </div>
+                <ul class="favour-list" data-testid="favour-list" aria-label="Favours you are doing" hidden></ul>
+                <button class="carry-prompt" type="button" data-testid="carry" hidden><span class="key">Q</span> <span class="carry-label"></span></button>
+                <button class="throw-prompt" type="button" data-testid="throw" hidden><span class="key">R</span> Throw it</button>
+                <div class="build-panel" role="dialog" aria-label="Build" data-testid="build-panel" hidden>
+                    <div class="build-head"><strong>Build</strong><span class="build-tip">Made from what is in your hotbar</span></div>
+                    <div class="build-list"></div>
+                    <button class="build-close" type="button">Close <span class="key">B</span></button>
+                </div>
+                <div class="build-bar" role="dialog" aria-label="Placing a piece" data-testid="build-bar" hidden>
+                    <span class="build-what"></span>
+                    <span class="build-problem"></span>
+                    <span class="build-keys">
+                        <button class="build-turn" type="button"><span class="key">R</span> Turn</button>
+                        <button class="build-place" type="button"><span class="key">Q</span> Place</button>
+                        <button class="build-done" type="button"><span class="key">B</span> Done</button>
+                    </span>
+                </div>
+                <div class="hotbar-name" aria-hidden="true" hidden></div>
+                <div class="hotbar" role="toolbar" aria-label="Hotbar: scroll or press 1 to 5 to choose what to hold" data-testid="hotbar">
+                    <button class="hotbar-slot" type="button"><span class="slot-key">1</span><span class="slot-icon"></span><span class="slot-count"></span></button>
+                    <button class="hotbar-slot" type="button"><span class="slot-key">2</span><span class="slot-icon"></span><span class="slot-count"></span></button>
+                    <button class="hotbar-slot" type="button"><span class="slot-key">3</span><span class="slot-icon"></span><span class="slot-count"></span></button>
+                    <button class="hotbar-slot" type="button"><span class="slot-key">4</span><span class="slot-icon"></span><span class="slot-count"></span></button>
+                    <button class="hotbar-slot" type="button"><span class="slot-key">5</span><span class="slot-icon"></span><span class="slot-count"></span></button>
+                </div>
+                <button class="talk-prompt" type="button" data-testid="talk" hidden><span class="key">E</span> <span class="talk-label">Talk</span></button>
+                <div class="favour-card" role="dialog" aria-live="polite" data-testid="favour-card" hidden>
+                    <div class="favour-who"><span class="face favour-face" aria-hidden="true"></span><span class="favour-names"><strong class="favour-name"></strong> <span class="favour-role"></span></span></div>
+                    <p class="favour-text"></p>
+                    <p class="favour-hint" hidden></p>
+                    <p class="favour-progress" hidden></p>
+                    <div class="favour-buttons"></div>
+                </div>
+                <div class="title-screen" role="dialog" aria-label="Echo Valley" data-testid="title-screen" hidden>
+                    <div class="title-column">
+                        <h2 class="title-logo">Echo<span>Valley</span></h2>
+                        <p class="title-tagline">Bring your friends home</p>
+                        <div class="title-buttons">
+                            <button class="title-button title-play is-primary" type="button" data-testid="title-play"><span class="title-play-text">Play</span><span class="title-play-sub"></span></button>
+                            <button class="title-button title-new" type="button">A new valley</button>
+                            <button class="title-button title-character" type="button"><span class="face title-face" aria-hidden="true"></span><span>Character: <strong class="title-character-name"></strong></span></button>
+                            <div class="title-row">
+                                <button class="title-button title-options" type="button">Options</button>
+                                <button class="title-button title-credits" type="button">Credits</button>
+                            </div>
+                        </div>
+                        <p class="title-foot" aria-live="polite"></p>
+                    </div>
+                    <div class="credits-panel" role="dialog" aria-label="Credits" hidden>
+                        <div class="panel-head">
+                            <h2>Credits</h2>
+                            <button class="close" type="button" aria-label="Close">✕</button>
+                        </div>
+                        <ul class="credits-list">
+                            <li><strong>Characters</strong> Blocky Characters and Cube Pets by Kenney (kenney.nl), CC0</li>
+                            <li><strong>Trees, bushes and rocks</strong> Forest Nature Pack by Kay Lousberg (KayKit), CC0</li>
+                            <li><strong>Deer</strong> Deer and Stag by Quaternius, CC0</li>
+                            <li><strong>The valley</strong> grows from Bruno Simon’s infinite-world, MIT</li>
+                            <li><strong>Drawn with</strong> three.js</li>
+                            <li><strong>Everything else</strong> made for Echo Valley: music, weather, wildlife, friends and stories</li>
+                        </ul>
+                        <p class="pause-note">Full details are in docs/ASSET_CREDITS.md.</p>
+                    </div>
+                </div>
+                <div class="finale-card" role="dialog" aria-label="The festival" data-testid="finale-card" hidden>
+                    <div class="panel-head">
+                        <h2>The valley's story is done</h2>
+                        <button class="close" type="button" aria-label="Close">✕</button>
+                    </div>
+                    <p class="finale-text"></p>
+                    <ul class="finale-stats"></ul>
+                    <div class="favour-buttons">
+                        <button class="finale-stay" type="button">Keep exploring</button>
+                        <button class="finale-share" type="button">Share this valley</button>
+                        <button class="finale-next primary" type="button"></button>
+                    </div>
+                </div>
+                <div class="stone-panel" role="dialog" aria-label="The echo stone" data-testid="stone-panel" hidden>
+                    <div class="panel-head">
+                        <h2>The echo stone</h2>
+                        <button class="close" type="button" aria-label="Close">✕</button>
+                    </div>
+                    <p class="stone-balance"></p>
+                    <ul class="stone-list"></ul>
+                </div>
+                <div class="chat-bubble" data-testid="chat-bubble" aria-live="polite" hidden><span class="chat-head"><span class="face chat-face" aria-hidden="true"></span><strong class="chat-who"></strong></span><span class="chat-text"></span></div>
+                <div class="toasts" aria-live="polite" data-testid="toasts"></div>
+                <div class="voice-card" role="status" aria-live="polite" data-testid="voice-card" hidden>
+                    <span class="voice-chapter"></span>
+                    <p class="voice-text"></p>
+                    <span class="voice-count"></span>
+                </div>
+                <div class="touch-pad touch-move" aria-label="Walking controls">
+                    <button data-key="forward" aria-label="Forward (tap twice to run)">▲</button>
+                    <button data-key="strafeLeft" aria-label="Left">◀</button>
+                    <button data-key="backward" aria-label="Back">▼</button>
+                    <button data-key="strafeRight" aria-label="Right">▶</button>
+                </div>
+                <div class="touch-pad touch-actions" aria-label="Actions">
+                    <button data-key="boost" aria-label="Run">Run</button>
+                    <button data-key="jump" class="big" aria-label="Jump (tap again in the air to double jump)">Jump</button>
+                </div>
+                <div class="first-steps" data-testid="first-steps" hidden>
+                    <span class="step" data-step="walk"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> walk</span>
+                    <span class="step" data-step="jump"><span class="key wide">Space</span> jump</span>
+                    <span class="step" data-step="look">Drag to look around</span>
+                    <span class="step" data-step="zoom"><span class="key">+</span><span class="key">-</span> zoom</span>
+                    <span class="step" data-step="more">Every control: <span class="key wide">Esc</span> then Controls</span>
+                </div>
+                <button class="postcard-button" type="button" data-testid="postcard" aria-label="Send a postcard (O)" title="Send a postcard (O)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+                <div class="postcard-frame" role="dialog" aria-label="Frame a postcard" data-testid="postcard-frame" hidden>
+                    <div class="postcard-window"><span class="postcard-stamp">Echo Valley</span></div>
+                    <form class="postcard-bar" autocomplete="off">
+                        <p class="postcard-tip">Walk, and drag to turn the camera, to frame your view.</p>
+                        <input class="postcard-note" name="note" maxlength="60" spellcheck="true" placeholder="Write a line on it (optional)" aria-label="A line to write on the postcard" />
+                        <div class="postcard-actions">
+                            <button class="postcard-cancel" type="button">Cancel</button>
+                            <button class="postcard-take" type="submit">Take the postcard</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="postcard-panel" role="dialog" aria-label="Your postcard" data-testid="postcard-panel" hidden>
+                    <div class="panel-head">
+                        <h2>Your postcard</h2>
+                        <button class="close" type="button" aria-label="Close">✕</button>
+                    </div>
+                    <img class="postcard-image" alt="" />
+                    <p class="postcard-text"></p>
+                    <input class="postcard-link" type="text" readonly aria-label="Link to this postcard" />
+                    <div class="postcard-buttons">
+                        <button class="postcard-share" type="button">Copy link</button>
+                        <a class="postcard-save" download="echo-valley-postcard.jpg">Save picture</a>
+                    </div>
+                    <p class="postcard-status"></p>
+                </div>
+                <div class="postcard-welcome" data-testid="postcard-welcome" hidden>
+                    <span class="postcard-from"></span>
+                    <p class="postcard-words"></p>
+                    <span class="postcard-when"></span>
+                    <button class="postcard-look" type="button">Look around</button>
+                </div>
+                <button class="menu-button" type="button" data-testid="menu" aria-label="Menu (Esc)" title="Menu (Esc)" aria-haspopup="dialog">☰</button>
+                <div class="pause-menu" role="dialog" aria-modal="true" aria-label="Paused" data-testid="pause-menu" hidden>
+                    <div class="pause-card">
+                        <section class="pause-page" data-page="main">
+                            <h2>Taking a breather</h2>
+                            <p class="pause-where"></p>
+                            <p class="pause-where pause-knacks" hidden></p>
+                            <button class="bar pause-resume" type="button">Back to the valley</button>
+                            <div class="pause-grid">
+                                <button class="bar" type="button" data-action="character">Character</button>
+                                <button class="bar" type="button" data-action="share">Share this valley</button>
+                                <button class="bar" type="button" data-action="random">A new valley</button>
+                                <button class="bar" type="button" data-action="help">Controls</button>
+                                <button class="bar" type="button" data-action="postcard">Send a postcard</button>
+                                <button class="bar voices-open" type="button" data-page-to="voices" data-testid="journal">Journal</button>
+                            </div>
+                            <button class="bar" type="button" data-page-to="options">Options…</button>
+                        </section>
+                        <section class="pause-page" data-page="voices" hidden>
+                            <h2>Journal</h2>
+                            <div class="pause-tabs" role="tablist">
+                                <button type="button" role="tab" data-tab="friends" aria-selected="true" data-testid="journal-friends">Friends</button>
+                                <button type="button" role="tab" data-tab="corners" aria-selected="false">Corners</button>
+                                <button type="button" role="tab" data-tab="voices" aria-selected="false">Voices</button>
+                            </div>
+                            <div class="pause-tab" data-tab="friends" role="tabpanel">
+                                <p class="pause-where friends-where"></p>
+                                <ul class="friends-list" data-testid="friends-list"></ul>
+                            </div>
+                            <div class="pause-tab" data-tab="corners" role="tabpanel" hidden>
+                                <p class="pause-where corners-where"></p>
+                                <div class="voices-journal corners-journal" data-testid="corners-journal"></div>
+                            </div>
+                            <div class="pause-tab" data-tab="voices" role="tabpanel" hidden>
+                                <p class="pause-where voices-where"></p>
+                                <div class="voices-journal" data-testid="voices-journal"></div>
+                            </div>
+                            <button class="bar pause-done" type="button" data-page-to="main">Done</button>
+                        </section>
+                        <section class="pause-page" data-page="options" hidden>
+                            <h2>Options</h2>
+                            <div class="pause-tabs" role="tablist">
+                                <button type="button" role="tab" data-tab="sound" aria-selected="true">Sound</button>
+                                <button type="button" role="tab" data-tab="camera" aria-selected="false">Camera</button>
+                                <button type="button" role="tab" data-tab="valley" aria-selected="false">Valley</button>
+                            </div>
+                            <form class="pause-settings" autocomplete="off">
+                            <div class="pause-tab" data-tab="sound" role="tabpanel">
+                                <label class="bar is-slider" data-label="Volume"><input type="range" name="volume" min="0" max="1" step="0.05" aria-label="Volume" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-slider" data-label="Music"><input type="range" name="music" min="0" max="1" step="0.05" aria-label="Music" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-slider" data-label="Valley sounds"><input type="range" name="sound" min="0" max="1" step="0.05" aria-label="Valley sounds" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-toggle" data-label="Mute" title="M mutes and unmutes"><input type="checkbox" name="muted" aria-label="Mute: M mutes and unmutes" /><span class="bar-text" aria-hidden="true"></span></label>
+                            </div>
+                            <div class="pause-tab" data-tab="camera" role="tabpanel" hidden>
+                                <label class="bar is-slider" data-label="Look speed"><input type="range" name="sensitivity" min="0.4" max="2" step="0.05" aria-label="Look speed" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-toggle" data-label="Mouse look" title="Click the valley, then move the mouse to look; Esc frees the mouse"><input type="checkbox" name="mouseLook" aria-label="Mouse look: click the valley, then move the mouse to look; Esc frees the mouse" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-toggle" data-label="Invert up and down" title="Drag up to look down"><input type="checkbox" name="invert" aria-label="Invert up and down: Drag up to look down" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-toggle" data-label="Show control hints" title="A small hint for each control until you have tried it. Every control is listed under Controls"><input type="checkbox" name="controlHints" aria-label="Show control hints: a small hint for each control until you have tried it" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-toggle" data-label="Show every count" title="Keep the weather, animals spotted and lookouts on screen, not only when they change"><input type="checkbox" name="hudAll" aria-label="Show every count: keep the weather, animals spotted and lookouts on screen" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <label class="bar is-toggle" data-label="Calm camera" title="No glide after a flick, and steadier when jumping"><input type="checkbox" name="calm" aria-label="Calm camera: No glide after a flick, and steadier when jumping" /><span class="bar-text" aria-hidden="true"></span></label>
+                                <p class="pause-note">Mouse look: click the valley, then move the mouse to look around; Esc frees the mouse. Off: drag to look.<br />Calm camera: no glide after a flick, and steadier when you jump.</p>
+                            </div>
+                            </form>
+                            <div class="pause-tab" data-tab="valley" role="tabpanel" hidden>
+                                <form class="seed" data-testid="seed-form">
+                                    <label for="valley-seed">Seed</label>
+                                    <input id="valley-seed" name="seed" autocomplete="off" spellcheck="false" maxlength="40" />
+                                    <button class="bar seed-go" type="submit">Go</button>
+                                </form>
+                                <p class="pause-note">The same seed always grows the same valley. Type another to visit it.</p>
+                                <div class="pause-grid">
+                                    <button class="bar seed-copy" type="button">Copy seed</button>
+                                    <button class="bar seed-share" type="button" data-testid="share">Share link</button>
+                                </div>
+                                <button class="bar seed-random" type="button">A random valley</button>
+                                <p class="pause-note save-note">Your progress saves by itself, in this browser. Clearing the browser’s site data, or a private window, loses it: export a copy to keep it safe or move it to another browser.</p>
+                                <div class="pause-grid">
+                                    <button class="bar saves-export" type="button" data-testid="saves-export">Export saves</button>
+                                    <button class="bar saves-import" type="button" data-testid="saves-import">Import saves</button>
+                                </div>
+                                <input class="saves-file" type="file" accept=".json,application/json" hidden />
+                                <p class="pause-note saves-status" aria-live="polite"></p>
+                            </div>
+                            <button class="bar pause-done" type="button" data-page-to="main">Done</button>
+                        </section>
+                    </div>
+                </div>
+                <button class="help-button" type="button" data-testid="help" aria-label="Controls (H)" title="Controls (H)" aria-haspopup="dialog">?</button>
+                <div class="help-panel" role="dialog" aria-label="Controls" data-testid="help-panel" hidden>
+                    <div class="panel-head">
+                        <h2>Controls</h2>
+                        <button class="close" type="button" aria-label="Close">✕</button>
+                    </div>
+                    <dl class="help-list">
+                        <dt><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> or arrows</dt><dd>Walk</dd>
+                        <dt><span class="key wide">Shift</span> or <span class="key">W</span> twice</dt><dd>Run</dd>
+                        <dt><span class="key wide">Space</span></dt><dd>Jump; again in the air to jump higher; hold to glide</dd>
+                        <dt class="help-look">Mouse</dt><dd class="help-look-what">Look around (click the valley first; Esc frees the mouse)</dd>
+                        <dt>Scroll, <span class="key">1</span>–<span class="key">5</span></dt><dd>Choose what to hold from the hotbar</dd>
+                        <dt><span class="key">+</span> <span class="key">-</span></dt><dd>Zoom in and out</dd>
+                        <dt><span class="key">E</span></dt><dd>Talk</dd>
+                        <dt><span class="key">G</span></dt><dd>Change character</dd>
+                        <dt><span class="key">N</span></dt><dd>Next weather</dd>
+                        <dt><span class="key">M</span></dt><dd>Mute</dd>
+                        <dt><span class="key">Q</span></dt><dd>Set down what you hold (walk over found things to pick them up; with empty hands, Q picks up one set down)</dd>
+                        <dt><span class="key">R</span></dt><dd>Throw a mushroom you are carrying</dd>
+                        <dt><span class="key">B</span></dt><dd>Build: benches, fences, lamps and more from your hotbar (R turns, Q places; Q with empty hands takes one apart)</dd>
+                        <dt>Controller</dt><dd>Left stick walk, right stick look, A jump, X talk, Y pick up or set down, LB throw (or turn a piece), Back build, d-pad left and right the hotbar, RB run, Start menu, B back</dd>
+                        <dt><span class="key">O</span></dt><dd>Send a postcard of the view</dd>
+                        <dt><span class="key">F</span></dt><dd>Fullscreen</dd>
+                        <dt><span class="key">P</span></dt><dd>Lock the pointer (look by moving the mouse)</dd>
+                        <dt><span class="key">H</span></dt><dd>Show or hide this</dd>
+                    </dl>
+                    <p class="help-extra">For tinkerers: <span class="key">V</span> flies the camera freely and <span class="key">F3</span> opens the debug panel.</p>
+                </div>
+            </div>
+        </div>
+        <script type="module" src="/sources/index.js"></script>
+    </body>
 </html>

@@ -1,0 +1,2509 @@
+// Echo Valley: an endless procedurally generated valley, explored on foot in third person.
+import './style.css'
+import Game from '@/Game.js'
+import Debug from '@/Debug/Debug.js'
+import { audio } from './Audio/audio.js'
+import { ambientMix } from './Audio/mix.js'
+import { strikesBetween } from '@/State/weatherTimeline.js'
+import { SPECIES } from '@/State/wildlifeLogic.js'
+import { PROFILES, LETTERS, profile } from '@/characterProfiles.js'
+import { POWER_UPS } from '@/State/collectiblesLogic.js'
+import { progressText } from '@/State/favoursLogic.js'
+import { UPGRADES, KINDS, PRICES } from '@/State/upgradesLogic.js'
+import { LAST_SEED_KEY, hasProgress, startingSeed } from '@/State/saveLogic.js'
+import { nextSeed } from '@/State/festivalLogic.js'
+import { shareLink, shareText, readShared, sharedWelcome } from '@/State/shareLogic.js'
+import { KNACKS } from '@/State/knacksLogic.js'
+import { campGreeting } from '@/State/chatLogic.js'
+import { jobOf, festivalThanks } from '@/State/jobsLogic.js'
+import { scrapbook } from '@/State/finaleLogic.js'
+import { friendLines, firstNudge } from '@/State/friendsLogic.js'
+import { corner as cornerOf, THINGS as CORNER_THINGS, KINDS as CORNER_KINDS, ALL_CORNERS, CORNER } from '@/State/cornersLogic.js'
+import { canThrow, THROW } from '@/State/throwLogic.js'
+import { PIECES as BUILD_PIECES, PIECE_KINDS, canAfford, missing, recipeText } from '@/State/buildLogic.js'
+import { Vector3 as THREE_VECTOR } from 'three'
+import { takeUpPostcard, setUpPostcards } from './postcard.js'
+import { nextHint, HINT_GAP, ZOOM_PATIENCE } from './hintsLogic.js'
+import { createToasts } from './toasts.js'
+import { packSaves, unpackSaves, valleysIn } from './saveFileLogic.js'
+import { setUpGamepad } from './gamepad.js'
+import { createPortraits } from './portraits.js'
+import { petWords } from '@/State/foxFriendLogic.js'
+import { MOODS, birdsong, liftWords } from '@/State/moodLogic.js'
+import { SETTINGS_KEY, OLD_MUTED_KEY, readSettings, audioSettings, describe } from './settingsLogic.js'
+
+const DEFAULT_SEED = 'p'
+
+
+// toasts: little cards at the top right that say what just happened (toasts.js)
+const notify = createToasts(document.querySelector('.toasts'))
+
+// Settings from the pause menu, kept in this browser for every valley
+const settings = (() =>
+{
+    try { return readSettings(localStorage.getItem(SETTINGS_KEY), localStorage.getItem(OLD_MUTED_KEY)) }
+    catch { return readSettings(null) }
+})()
+const settingsChanged = new Set() // called after any change
+function saveSettings()
+{
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)) } catch {}
+    for(const listener of settingsChanged)
+        listener(settings)
+}
+
+// The HUD keeps three things on screen; the rest (weather, animals spotted, lookouts) come up for a
+// few seconds when they change, unless "Show every count" is on
+const hudTimers = new WeakMap()
+function flashHud(element)
+{
+    element.classList.add('is-flashing')
+    clearTimeout(hudTimers.get(element))
+    hudTimers.set(element, setTimeout(() => element.classList.remove('is-flashing'), 4500))
+}
+const showHudAll = () => document.querySelector('.ui').classList.toggle('hud-all', !!settings.hudAll)
+settingsChanged.add(showHudAll)
+showHudAll()
+/**
+ * Put a character's face on an element (a `.face`): their colour and initial at once, and their
+ * portrait as soon as it is drawn.
+ */
+function showFace(game, element, letter)
+{
+    element.dataset.letter = letter
+    element.style.setProperty('--portrait', PORTRAIT_COLOURS[LETTERS.indexOf(letter) % PORTRAIT_COLOURS.length])
+    element.textContent = profile(letter).name.replace(/^(Old|Grandpa|Officer|Captain|Mr\.|Unit)\s+/, '')[0]
+    const url = game.portraits?.peek(letter)
+    const put = (image) =>
+    {
+        if(element.dataset.letter !== letter)
+            return
+        element.style.backgroundImage = `url(${image})`
+        element.classList.add('has-portrait')
+    }
+    if(url)
+        put(url)
+    else
+    {
+        element.style.backgroundImage = ''
+        element.classList.remove('has-portrait')
+        game.portraits?.get(letter).then(put).catch(() => {})
+    }
+}
+
+/** A compass pointer's words: where it points, and how far (whole metres, or km when far). */
+function wayWords(label, name, metres)
+{
+    label.querySelector('.way-name').textContent = name
+    label.querySelector('.way-distance').textContent = metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`
+}
+const PORTRAIT_COLOURS = ['#e98d3d', '#5bc8e8', '#7bd389', '#ff7aa2', '#c9a0ff', '#f2b134', '#8fcf6a', '#ff9e5e', '#a9c7e8']
+
+const SKIP_TITLE_KEY = 'echo-valley:skip-title'
+/** Go to another valley from inside the game: straight in, without the title screen. */
+function goTo(href)
+{
+    try { sessionStorage.setItem(SKIP_TITLE_KEY, '1') } catch {}
+    location.href = href
+}
+
+/** The seed in the address, or else the valley played last time, or else the default. */
+function readSeed()
+{
+    let last = null
+    try { last = localStorage.getItem(LAST_SEED_KEY) } catch {}
+    return startingSeed(new URLSearchParams(location.search).get('seed'), last, DEFAULT_SEED)
+}
+
+function hasWebGL()
+{
+    try
+    {
+        const canvas = document.createElement('canvas')
+        return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'))
+    }
+    catch
+    {
+        return false
+    }
+}
+
+const CHARACTER_KEY = 'echo-valley:character'
+const root = document.querySelector('.game')
+const loading = document.querySelector('.loading')
+const seed = readSeed()
+// carrying on with the last valley: put it in the address, so the link shares this valley
+if(!new URLSearchParams(location.search).get('seed') && seed !== DEFAULT_SEED)
+{
+    const url = new URL(location.href)
+    url.searchParams.set('seed', seed)
+    history.replaceState(null, '', url)
+}
+
+// Seed box (in the pause menu's Valley tab, as games keep the seed out of the way): changing it
+// reloads the valley with another seed (shareable URL)
+const seedForm = document.querySelector('.seed')
+const seedInput = seedForm.querySelector('input')
+seedInput.value = seed
+seedInput.placeholder = DEFAULT_SEED
+seedForm.addEventListener('submit', (event) =>
+{
+    event.preventDefault()
+    const next = seedInput.value.trim()
+    const url = new URL(location.href)
+    if(next) url.searchParams.set('seed', next)
+    else url.searchParams.delete('seed')
+    goTo(url.toString())
+})
+// Typing a seed must not move the player
+seedInput.addEventListener('keydown', (event) => event.code !== 'Escape' && event.stopPropagation()) // Esc still closes the menu
+seedInput.addEventListener('keyup', (event) => event.stopPropagation())
+
+if(!hasWebGL())
+{
+    loading.textContent = '3D graphics are not available in this browser, so the valley cannot be shown.'
+}
+else
+{
+    // debug tools are downloaded only when debug is on
+    (Debug.wanted ? Debug.load() : Promise.resolve()).then(start)
+}
+
+function start()
+{
+    const postcard = takeUpPostcard(seed) // opened from a postcard: start where it was taken
+    const game = new Game({ seed, character: localStorage.getItem(CHARACTER_KEY) ?? 'a' })
+    root.append(game.view.renderer.instance.domElement)
+    game.portraits = createPortraits(game) // every character's face, drawn once (portraits.js)
+    window.__valley = game
+
+    // Hide the loading notice once the first terrain is in place
+    const waitForTerrain = () =>
+    {
+        const elevation = game.state.chunks.getElevationForPosition(game.state.player.position.current[0], game.state.player.position.current[2])
+        if(typeof elevation === 'number' || performance.now() > 15000)
+            loading.classList.add('is-hidden')
+        else
+            setTimeout(waitForTerrain, 200)
+    }
+    waitForTerrain()
+
+    setUpTouchPad(game)
+    setUpWeatherLabel(game)
+    setUpSpotted(game)
+    setUpCharacter(game)
+    setUpCollectibles(game)
+    setUpCamp(game)
+    setUpFavours(game, setUpStone(game))
+    setUpFestival(game)
+    setUpSound(game)
+    setUpSaving(game)
+    setUpSharing(game)
+    setUpLookouts(game)
+    setUpCave(game)
+    setUpKnacks(game)
+    setUpCampChat(game)
+    setUpCampJobs(game)
+    setUpVoices(game)
+    setUpMood(game)
+    setUpCorners(game)
+    setUpHotbar(game)
+    setUpSwimming(game)
+    setUpBuilds(game)
+    setUpFriends(game)
+    setUpSaveFiles(game)
+    game.state.foxFriend.events.on('pet', (name, times) =>
+    {
+        game.view.player.playOnce('pick-up') // reaching down for a scratch
+        audio.play('place', { volume: 0.5, rate: 1.9, gap: 0.05 })
+        setTimeout(() => audio.play('place', { volume: 0.45, rate: 2.3, gap: 0.05 }), 160)
+        notify(petWords(name, times), { kind: 'friend', key: 'pet' })
+    })
+    game.state.foxFriend.events.on('befriend', (name) =>
+    {
+        setTimeout(() => notify({ title: `${name} the fox is your friend now`, detail: 'It will follow you about the valley' }, { kind: 'wildlife' }), 1800)
+    })
+    setUpPostcards(game, postcard, audio)
+    setUpHelp(game)
+    const menu = setUpMenu(game)
+    setUpMouseLook(game, menu)
+    setUpTitle(game, menu)
+    setUpGamepad(game, menu, notify)
+    setUpCamera(game)
+}
+
+function setUpTouchPad(game)
+{
+    const down = game.state.controls.keys.down
+    for(const button of document.querySelectorAll('.touch-pad [data-key]'))
+    {
+        const key = button.dataset.key
+        const press = (event) =>
+        {
+            event.preventDefault()
+            event.stopPropagation()
+            down[key] = true
+            game.state.controls.events.emit(`${key}Down`) // so a tap on Jump jumps, and a second tap double-jumps
+        }
+        const release = (event) =>
+        {
+            event.preventDefault()
+            event.stopPropagation()
+            if(!down[key])
+                return
+            down[key] = false
+            game.state.controls.events.emit(`${key}Up`) // letting go of ▲ ends a double-tap run
+        }
+        button.addEventListener('pointerdown', press)
+        button.addEventListener('pointerup', release)
+        button.addEventListener('pointerleave', release)
+        button.addEventListener('pointercancel', release)
+    }
+}
+
+function setUpWeatherLabel(game)
+{
+    const label = document.querySelector('.weather-label')
+    const weather = game.state.weather
+    label.addEventListener('pointerdown', (event) => event.stopPropagation())
+    label.addEventListener('click', () => weather.next())
+    let shown = ''
+    setInterval(() =>
+    {
+        if(weather.label !== shown)
+        {
+            const first = shown === ''
+            shown = weather.label
+            label.querySelector('.weather-text').textContent = shown
+            if(!first)
+                flashHud(label)
+        }
+    }, 250)
+}
+
+/**
+ * The sky lookouts: a counter in the top bar, a word at the foot of each trail about whether you
+ * can climb it yet (and what would help), and the echoes waiting at the top.
+ */
+function setUpLookouts(game)
+{
+    const lookouts = game.state.lookouts
+    const counter = document.querySelector('.lookouts')
+    const total = lookouts.list.length
+    const show = () =>
+    {
+        counter.querySelector('.lookouts-text').textContent = `Lookouts ${lookouts.count} / ${total}`
+        flashHud(counter)
+        counter.classList.toggle('is-done', lookouts.count === total)
+    }
+    show()
+
+    const upgrades = game.state.upgrades
+    lookouts.events.on('foot', (lookout, can) =>
+    {
+        if(can)
+        {
+            notify(`${lookout.name}: hop up the floating stones to the lookout at the top`, { kind: 'place' })
+            return
+        }
+        // what would get you up: the next jump upgrade, a Spring, or the Feather
+        const reach = (extra) => lookouts.canClimb(lookout, extra)
+        const jumpLevel = upgrades.levels.jump ?? 0
+        let help = 'come back once your jumps have grown'
+        const knacks = game.state.knacks
+        if(knacks.wouldTeach('r') && reach({ leap: true }))
+            help = `help ${profile('r').name}: their ${KNACKS.r.name.toLowerCase()} would get you up`
+        else if(lookout.tier.feather && reach({ feather: true }))
+            help = 'grab the Feather by the first stone, then climb before it wears off'
+        else if(jumpLevel < 2 && reach({ jump: 2 }))
+            help = 'springier jumps from the echo stone would get you up'
+        else if(reach({ spring: true }))
+            help = 'a Spring power-up would get you up'
+        else if(jumpLevel < 2 && reach({ jump: 2, spring: true }))
+            help = 'springier jumps and a Spring together would get you up'
+        else if(lookout.tier.feather && reach({ jump: 2, feather: true }))
+            help = 'springier jumps and the Feather by the first stone would get you up'
+        else if(reach({ jump: 2, spring: true, feather: true }))
+            help = 'it will take springier jumps, a Spring and a Feather'
+        notify(`${lookout.name}: too high for now. ${help[0].toUpperCase()}${help.slice(1)}`, { kind: 'place' })
+    })
+
+    lookouts.events.on('reach', (lookout, echoes) =>
+    {
+        show()
+        audio.play('place', { volume: 0.9, rate: 1.2, gap: 0.1 })
+        setTimeout(() => audio.play('place', { volume: 0.8, rate: 1.6, gap: 0.1 }), 140)
+        setTimeout(() => audio.play('place', { volume: 0.7, rate: 2.1, gap: 0.1 }), 280)
+        notify(lookouts.count === total
+            ? `Every lookout climbed! +${echoes} echoes, and the whole valley below you`
+            : `Lookout reached: +${echoes} echoes. What a view`, { kind: 'place' })
+    })
+}
+
+/**
+ * Controls, the cosy way: one small hint at a time (walk, then look, jump, zoom), each ticking off
+ * as it is tried, then a last line saying where every control lives (the menu's Controls page, or
+ * H). Learned hints are not shown again; Options can turn them off, and turning them back on
+ * shows them again from the start.
+ */
+function setUpHelp(game)
+{
+    const LEARNED_KEY = 'echo-valley:learned'
+    const touch = matchMedia('(pointer: coarse)').matches
+    const hint = document.querySelector('.first-steps')
+    const steps = Object.fromEntries([...hint.querySelectorAll('.step')].map((step) => [step.dataset.step, step]))
+    if(touch)
+    {
+        steps.walk.textContent = 'Use the pad to walk'
+        steps.jump.textContent = 'Jump to hop'
+        steps.look.textContent = 'Drag to look around'
+        steps.zoom.textContent = 'Pinch to zoom'
+        steps.more.textContent = 'Every control: tap your portrait, then Menu'
+    }
+    else if(settings.mouseLook)
+        steps.look.textContent = 'Click, then move the mouse to look'
+
+    const state = game.state
+    const done = new Set()
+    let showing = null
+    let running = false
+    let timer = 0
+    let zoomWait = 0
+
+    const show = (name) =>
+    {
+        showing = name
+        for(const [key, step] of Object.entries(steps))
+        {
+            step.classList.toggle('is-now', key === name)
+            step.classList.remove('is-done')
+        }
+        hint.classList.remove('is-leaving')
+        hint.hidden = !name
+    }
+    const hide = () =>
+    {
+        hint.classList.add('is-leaving')
+        setTimeout(() => { if(hint.classList.contains('is-leaving')) hint.hidden = true }, 1200)
+    }
+    const stop = () =>
+    {
+        running = false
+        clearInterval(timer)
+        clearTimeout(zoomWait)
+        showing = null
+        hint.hidden = true
+    }
+    const next = () =>
+    {
+        if(!running)
+            return
+        const name = nextHint(done)
+        if(name)
+        {
+            show(name)
+            if(name === 'zoom')
+                zoomWait = setTimeout(() => tick('zoom'), ZOOM_PATIENCE)
+            return
+        }
+        // all tried: say where the rest are, then go
+        try { localStorage.setItem(LEARNED_KEY, '1') } catch {}
+        show('more')
+        setTimeout(() => { if(showing === 'more') { hide(); running = false; clearInterval(timer) } }, 5000)
+    }
+    const tick = (name) =>
+    {
+        if(!running || done.has(name))
+            return
+        done.add(name)
+        if(showing !== name)
+            return
+        steps[name].classList.add('is-done')
+        showing = null
+        setTimeout(next, HINT_GAP)
+    }
+    const begin = () =>
+    {
+        let learned = false
+        try { learned = localStorage.getItem(LEARNED_KEY) === '1' } catch {}
+        if(learned || !settings.controlHints || running)
+            return
+        running = true
+        done.clear()
+        let walked = 0
+        timer = setInterval(() =>
+        {
+            if(state.player.groundSpeed > 1 && !state.player.jump.airborne)
+                walked += 0.25
+            if(walked > 1.5)
+                tick('walk')
+            if(state.controls.pointer.dragged)
+                tick('look')
+            const orbit = state.player.camera.thirdPerson.orbit
+            if(Math.abs(orbit.targetDistance - 8) > 0.6)
+                tick('zoom')
+        }, 250)
+        setTimeout(next, 1000)
+    }
+    state.player.events.on('jump', () => tick('jump'))
+
+    begin()
+    // Options: off hides them; back on shows them again from the start
+    let wanted = settings.controlHints
+    settingsChanged.add(() =>
+    {
+        if(settings.controlHints === wanted)
+            return
+        wanted = settings.controlHints
+        if(!wanted)
+            stop()
+        else
+        {
+            try { localStorage.removeItem(LEARNED_KEY) } catch {}
+            begin()
+        }
+    })
+
+    const panel = document.querySelector('.help-panel')
+    const button = document.querySelector('.help-button')
+    const toggle = (open = panel.hidden) =>
+    {
+        panel.hidden = !open
+        button.setAttribute('aria-expanded', `${open}`)
+    }
+    button.addEventListener('click', () => toggle())
+    panel.querySelector('.close').addEventListener('click', () => toggle(false))
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.target instanceof HTMLInputElement || event.repeat)
+            return
+        if(event.code === 'KeyH')
+            toggle()
+        else if(event.code === 'Escape' && !panel.hidden)
+            toggle(false)
+    })
+}
+
+/**
+ * The pause menu (Esc, or ☰): the valley holds still behind a warm card with the sound and camera
+ * settings, and shortcuts to the character, sharing, a new valley and the controls. Settings are
+ * kept in this browser for every valley.
+ */
+function setUpMenu(game)
+{
+    const menu = document.querySelector('.pause-menu')
+    const form = menu.querySelector('.pause-settings')
+    const button = document.querySelector('.menu-button')
+    const resume = menu.querySelector('.pause-resume')
+    const time = game.state.time
+
+    // each bar shows its own words: "Music: 80%", "Calm camera: On"
+    const show = () =>
+    {
+        for(const [name, value] of Object.entries(settings))
+        {
+            const input = form.elements[name]
+            if(!input)
+                continue
+            const bar = input.closest('.bar')
+            const label = bar.dataset.label
+            if(input.type === 'checkbox')
+            {
+                input.checked = value
+                bar.classList.toggle('is-on', value)
+                bar.querySelector('.bar-text').textContent = `${label}: ${value ? 'On' : 'Off'}`
+            }
+            else
+            {
+                input.value = value
+                const words = describe(name, value)
+                const [min, max] = [Number(input.min), Number(input.max)]
+                bar.style.setProperty('--fill', `${((value - min) / (max - min)) * 100}%`)
+                bar.querySelector('.bar-text').textContent = `${label}: ${words}`
+                input.setAttribute('aria-valuetext', words)
+            }
+        }
+    }
+    // pages (the menu, the options) and the options' tabs
+    const page = (name) =>
+    {
+        for(const section of menu.querySelectorAll('.pause-page'))
+            section.hidden = section.dataset.page !== name
+        menu.querySelector(`.pause-page[data-page="${name}"] .bar`)?.focus()
+    }
+    for(const link of menu.querySelectorAll('[data-page-to]'))
+        link.addEventListener('click', () => page(link.dataset.pageTo))
+    // each page's tabs switch that page's panels only
+    for(const tab of menu.querySelectorAll('[role=tab]'))
+        tab.addEventListener('click', () =>
+        {
+            const section = tab.closest('.pause-page')
+            for(const other of section.querySelectorAll('[role=tab]'))
+                other.setAttribute('aria-selected', `${other === tab}`)
+            for(const panel of section.querySelectorAll('.pause-tab'))
+                panel.hidden = panel.dataset.tab !== tab.dataset.tab
+        })
+    settingsChanged.add(show)
+
+    const open = () =>
+    {
+        const state = game.state
+        menu.querySelector('.pause-where').textContent =
+            `Valley “${game.seed}” · ${state.favours.campCount} / ${state.favours.others.length} friends at camp · ${state.lookouts.count} / ${state.lookouts.list.length} lookouts`
+            + (state.weather.moodStrength > 0 ? ` · ${MOODS[state.weather.mood].name}, ${state.weather.moodStage ? 'lifting' : 'not lifted yet'}` : '')
+        const knacks = state.knacks.list
+        const known = menu.querySelector('.pause-knacks')
+        known.textContent = knacks.length ? `Knacks: ${knacks.map((k) => `${k.name} (from ${profile(k.letter).name})`).join(' · ')}` : ''
+        known.hidden = !knacks.length
+        show()
+        page('main')
+        menu.hidden = false
+        time.paused = true
+        // let go of every key, so nothing carries on walking after the menu
+        for(const name of Object.keys(state.controls.keys.down))
+            state.controls.keys.down[name] = false
+        resume.focus()
+    }
+    const resumed = new Set()
+    const close = () =>
+    {
+        menu.hidden = true
+        time.paused = false
+    }
+
+    form.addEventListener('input', (event) =>
+    {
+        const input = event.target
+        settings[input.name] = input.type === 'checkbox' ? input.checked : Number(input.value)
+        saveSettings()
+    })
+    // a switch flips with a click anywhere on its bar (the label does that), and with Enter too
+    form.addEventListener('keydown', (event) =>
+    {
+        if(event.code === 'Enter' && event.target.type === 'checkbox')
+        {
+            event.preventDefault()
+            event.target.click()
+        }
+    })
+    form.addEventListener('submit', (event) => event.preventDefault())
+    resume.addEventListener('click', () =>
+    {
+        close()
+        for(const listener of resumed)
+            listener()
+    })
+    button.addEventListener('click', () => (menu.hidden ? open() : close()))
+    // a click on the dimmed valley outside the card goes back to it
+    menu.addEventListener('pointerdown', (event) =>
+    {
+        event.stopPropagation()
+        if(event.target === menu)
+            close()
+    })
+    menu.addEventListener('keydown', (event) =>
+    {
+        if(event.code !== 'Escape')
+            event.stopPropagation() // typing in the menu does not move the player
+    })
+    // the Valley tab: copy the seed (the button says so), and sharing closes the menu to show its link
+    const copy = menu.querySelector('.seed-copy')
+    copy.addEventListener('click', async () =>
+    {
+        try
+        {
+            await navigator.clipboard.writeText(game.seed)
+            copy.textContent = 'Copied!'
+        }
+        catch
+        {
+            const input = menu.querySelector('.seed input')
+            input.focus()
+            input.select()
+            copy.textContent = 'Selected: press Ctrl+C'
+        }
+        setTimeout(() => { copy.textContent = 'Copy seed' }, 1800)
+    })
+    menu.querySelector('.seed-share').addEventListener('click', close)
+
+    menu.querySelector('.pause-grid').addEventListener('click', (event) =>
+    {
+        const action = event.target.closest('[data-action]')?.dataset.action
+        if(!action)
+            return
+        close()
+        const click = (selector) => document.querySelector(selector)?.click()
+        if(action === 'character') click('.character-button')
+        if(action === 'share') click('.seed-share')
+        if(action === 'random') click('.seed-random')
+        if(action === 'help') click('.help-button')
+        if(action === 'postcard') click('.postcard-button')
+    })
+
+    // Esc opens the menu, unless it is closing something else; Esc again goes back to the valley
+    let otherOpen = false
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.code === 'Escape')
+            otherOpen = [...document.querySelectorAll('.ui [role=dialog]')].some((dialog) => dialog !== menu && !dialog.hidden)
+    }, { capture: true })
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.code !== 'Escape' || event.repeat)
+            return
+        if(!menu.hidden && menu.querySelector('[data-page="main"]').hidden)
+            page('main')
+        else if(!menu.hidden)
+            close()
+        else if(!otherOpen && !(event.target instanceof HTMLInputElement))
+            open()
+    })
+    // leaving the tab pauses too, so the valley waits
+    document.addEventListener('visibilitychange', () =>
+    {
+        if(document.hidden && menu.hidden)
+            open()
+    })
+    return { open, close, isOpen: () => !menu.hidden, onResume: (listener) => resumed.add(listener), openPage: (name) => { open(); page(name) } }
+}
+
+/**
+ * Mouse look (the default with a mouse; off in the menu means drag to look instead): a click on
+ * the valley takes the mouse, and from then on the camera follows it with no button held. Esc
+ * frees the mouse and opens the pause menu, as in most 3D games; any card or panel that opens
+ * frees it too, so its buttons can be clicked. Touch screens always drag.
+ */
+function setUpMouseLook(game, menu)
+{
+    const viewport = game.state.viewport
+    const touch = matchMedia('(pointer: coarse)').matches
+    const on = () => settings.mouseLook && !touch
+    let releasing = false // freed on purpose: do not open the menu for it
+    const free = () =>
+    {
+        if(!document.pointerLockElement)
+            return
+        releasing = true
+        document.exitPointerLock()
+    }
+    const anyOpen = () => [...document.querySelectorAll('.ui [role=dialog]')].some((dialog) => !dialog.hidden)
+
+    const show = () =>
+    {
+        document.body.classList.toggle('is-mouse-look', on())
+        const help = document.querySelector('.help-look')
+        if(help)
+        {
+            help.textContent = on() ? 'Mouse' : 'Drag'
+            document.querySelector('.help-look-what').textContent = on() ? 'Look around (click the valley first; Esc frees the mouse)' : 'Look around'
+        }
+        if(!on())
+            free()
+        controls.pointer.follow = on() && refused
+    }
+    const controls = game.state.controls
+    let refused = false // the browser will not lock the pointer here
+    show()
+    settingsChanged.add(show)
+    document.addEventListener('pointerlockerror', () =>
+    {
+        if(refused || !on())
+            return
+        refused = true
+        show()
+        try
+        {
+            if(localStorage.getItem('echo-valley:told-follow') !== '1')
+                notify('The camera follows your mouse while it is over the valley', { kind: 'info' })
+            localStorage.setItem('echo-valley:told-follow', '1')
+        }
+        catch {}
+    })
+
+    window.addEventListener('pointerdown', (event) =>
+    {
+        if(on() && event.target?.tagName === 'CANVAS' && event.pointerType === 'mouse' && event.button === 0 && !document.pointerLockElement && !anyOpen())
+            viewport.pointerLock.activate()
+    })
+    // P still toggles it by hand
+    game.state.controls.events.on('pointerLockDown', () => { if(document.pointerLockElement) releasing = true })
+
+    document.addEventListener('pointerlockchange', () =>
+    {
+        const locked = !!document.pointerLockElement
+        document.body.classList.toggle('is-looking', locked)
+        if(locked)
+            return
+        // let go by the browser (Esc): pause, as most games do
+        if(!releasing && !menu.isOpen() && !anyOpen())
+            menu.open()
+        releasing = false
+    })
+
+    // a card or panel opening frees the mouse, so its buttons can be clicked
+    const observer = new MutationObserver(() =>
+    {
+        if(document.pointerLockElement && anyOpen())
+            free()
+    })
+    for(const dialog of document.querySelectorAll('.ui [role=dialog]'))
+        observer.observe(dialog, { attributes: true, attributeFilter: ['hidden'] })
+
+    // back to the valley from the menu: take the mouse again (a click there counts as the gesture it needs)
+    menu.onResume(() =>
+    {
+        if(on())
+            viewport.pointerLock.activate()
+    })
+}
+
+/** The camera follows the pause menu's settings. */
+function setUpCamera(game)
+{
+    const apply = () => Object.assign(game.state.player.camera.thirdPerson.options, {
+        sensitivity: settings.sensitivity,
+        invert: settings.invert,
+        calm: settings.calm,
+    })
+    apply()
+    settingsChanged.add(apply)
+}
+
+/**
+ * Friends at camp chatting: a speech bubble over whoever is talking, while you are close enough to
+ * see them. The conversations themselves are in CampChat.js.
+ */
+function setUpCampChat(game)
+{
+    const chat = game.state.campChat
+    const bubble = document.querySelector('.chat-bubble')
+    const who = bubble.querySelector('.chat-who')
+    const text = bubble.querySelector('.chat-text')
+    const point = new THREE_VECTOR()
+    // a friend's word about a thrown mushroom comes first, over the camp chat, for a moment
+    let reaction = null // { who, text, person, until }
+    game.state.corners.events.on('react', (person, kind, line) =>
+    {
+        reaction = { who: person.character, text: line, person, until: performance.now() + 2600 }
+        audio.play('place', { volume: kind === 'bonk' ? 0.5 : 0.3, rate: kind === 'bonk' ? 0.7 : 1.6, gap: 0.05 })
+    })
+    let shown = null
+    const fill = (line) =>
+    {
+        if(shown === line)
+            return
+        shown = line
+        who.textContent = profile(line.who).name
+        showFace(game, bubble.querySelector('.chat-face'), line.who)
+        text.textContent = line.text
+    }
+    const place = () =>
+    {
+        requestAnimationFrame(place)
+        if(reaction && performance.now() > reaction.until)
+            reaction = null
+        const line = reaction ?? chat.current
+        if(!line)
+        {
+            bubble.hidden = true
+            return
+        }
+        fill(line)
+        let speaker = reaction ? (game.state.wanderers.people.has(reaction.person.id) ? reaction.person : null) : null
+        if(!reaction)
+            for(const person of game.state.wanderers.people.values())
+                if(person.resident && person.settled && person.character === line.who)
+                    speaker = person
+        const camera = game.view.camera.instance
+        if(!speaker)
+        {
+            bubble.hidden = true
+            return
+        }
+        const ground = game.state.chunks.getElevationForPosition(speaker.x, speaker.z) ?? game.state.camp.y
+        point.set(speaker.x, ground + 2.1, speaker.z).project(camera)
+        const far = camera.position.distanceTo({ x: speaker.x, y: ground, z: speaker.z }) > 45
+        if(point.z > 1 || far)
+        {
+            bubble.hidden = true
+            return
+        }
+        bubble.hidden = false
+        bubble.style.left = `${(point.x * 0.5 + 0.5) * window.innerWidth}px`
+        bubble.style.top = `${(-point.y * 0.5 + 0.5) * window.innerHeight}px`
+    }
+    place()
+}
+
+/**
+ * Remembered voices: a card with the line when you walk into one, and the journal of every voice
+ * heard (in every valley) on its own page of the pause menu.
+ */
+function setUpVoices(game)
+{
+    const voices = game.state.voices
+    const card = document.querySelector('.voice-card')
+    const chapter = card.querySelector('.voice-chapter')
+    const text = card.querySelector('.voice-text')
+    const count = card.querySelector('.voice-count')
+    const open = document.querySelector('.voices-open')
+    const where = document.querySelector('.voices-where')
+    const list = document.querySelector('.voices-journal')
+    let fadeTimer = 0
+    let hideTimer = 0
+
+    const hide = () =>
+    {
+        card.classList.add('is-fading')
+        clearTimeout(hideTimer)
+        hideTimer = setTimeout(() => { card.hidden = true }, 800)
+    }
+    card.addEventListener('click', hide)
+
+    const render = () =>
+    {
+        const book = voices.journal
+        open.textContent = 'Journal'
+        const left = voices.left
+        where.textContent = left.count
+            ? `This valley still holds ${left.count} voice${left.count === 1 ? '' : 's'}: ${left.words}. Other valleys hold others.`
+            : 'You have heard every voice this valley holds. Other valleys hold others.'
+        list.replaceChildren(...book.chapters.flatMap((part) =>
+        {
+            const head = document.createElement('h3')
+            head.classList.toggle('is-whole', part.whole)
+            const name = document.createElement('span')
+            name.textContent = part.title
+            const got = document.createElement('span')
+            got.textContent = part.whole ? 'all heard' : `${part.count} of ${part.lines.length}`
+            head.append(name, got)
+            const lines = document.createElement('ol')
+            for(const [i, line] of part.lines.entries())
+                if(line.heard)
+                {
+                    const item = document.createElement('li')
+                    item.value = i + 1
+                    item.textContent = `“${line.text}”`
+                    lines.append(item)
+                }
+            const unheard = part.lines.length - part.count
+            if(unheard)
+            {
+                const item = document.createElement('li')
+                item.className = 'is-unheard'
+                item.textContent = part.count ? `${unheard} more still to find` : `${unheard} voices still to find`
+                lines.append(item)
+            }
+            return [head, lines]
+        }))
+    }
+    render()
+    open.addEventListener('click', render)
+
+    voices.events.on('hear', (place, line, first) =>
+    {
+        // a soft falling chime
+        audio.play('place', { volume: 0.7, rate: 1.8, gap: 0.05 })
+        setTimeout(() => audio.play('place', { volume: 0.6, rate: 1.35, gap: 0.05 }), 220)
+        setTimeout(() => audio.play('place', { volume: 0.55, rate: 1.0, gap: 0.05 }), 460)
+        const book = voices.journal
+        const left = voices.left.count
+        chapter.textContent = `${line.title} · ${line.index + 1} of ${line.of}`
+        text.textContent = `“${line.text}”`
+        const part = book.chapters.find((c) => c.id === line.chapter)
+        const news = !first ? 'Heard before' : part?.whole ? `You have heard all of “${line.title}”` : `Voices heard: ${book.count} of ${book.total}`
+        count.textContent = `${news} · ${left ? `${left} more in this valley` : 'the last one in this valley'}`
+        clearTimeout(fadeTimer)
+        clearTimeout(hideTimer)
+        card.hidden = false
+        card.classList.remove('is-fading')
+        fadeTimer = setTimeout(hide, 6000 + line.text.length * 45)
+        render()
+    })
+}
+
+/** What a friend at camp says about their corner: the one they would love, or the one that is theirs. */
+function wishFor(game, letter)
+{
+    const corners = game.state.corners
+    const name = profile(letter).name
+    if(corners.claimed[letter])
+        return `The ${cornerOf(corners.claimed[letter]).name} is ${name}’s corner now.`
+    const wish = cornerOf(corners.tastes[letter])
+    return wish ? `${name} would love a corner at camp: ${wish.name}, made of ${wish.recipe}.` : ''
+}
+
+/**
+ * Building (State/Builds.js): B opens a panel of camp pieces with what each is made of; choosing one
+ * starts placing it, with a bar saying how (R turns, Q places, B or Esc stops) and why it can't go
+ * somewhere. Words and sounds for building, taking apart and running short.
+ */
+function setUpBuilds(game)
+{
+    const builds = game.state.builds
+    const corners = game.state.corners
+    const panel = document.querySelector('.build-panel')
+    const list = panel.querySelector('.build-list')
+    const bar = document.querySelector('.build-bar')
+    const what = bar.querySelector('.build-what')
+    const problem = bar.querySelector('.build-problem')
+    const ICONS = { bench: '🪑', fence: '🚧', stones: '🪨', planter: '🪴', lamp: '🍄', chime: '🐚', stool: '🪵', table: '🍽️', cairn: '🗿', arch: '🌸', birdbath: '🐦', well: '🪣' }
+
+    const render = () =>
+    {
+        list.replaceChildren(...PIECE_KINDS.map((piece) =>
+        {
+            const spec = BUILD_PIECES[piece]
+            const can = canAfford(corners.inventory, piece)
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = `build-item${can ? '' : ' is-short'}`
+            button.innerHTML = `<span class="build-icon">${ICONS[piece] ?? '•'}</span><span class="build-name"></span><span class="build-needs"></span>`
+            button.querySelector('.build-name').textContent = spec.name
+            button.querySelector('.build-needs').textContent = can ? recipeText(piece) : `${recipeText(piece)} · need ${missing(corners.inventory, piece)}`
+            button.title = spec.about
+            button.addEventListener('click', () =>
+            {
+                if(!canAfford(corners.inventory, piece))
+                {
+                    notify(`${spec.name}: you need ${missing(corners.inventory, piece)}. Walk over found things to collect them`, { kind: 'corner', key: 'build' })
+                    return
+                }
+                closePanel()
+                builds.enter(piece)
+            })
+            return button
+        }))
+    }
+    const openPanel = () =>
+    {
+        if(game.state.time.paused && !panel.hidden)
+            return
+        builds.leave()
+        render()
+        panel.hidden = false
+        document.exitPointerLock?.()
+        panel.querySelector('.build-item:not(.is-short)')?.focus()
+    }
+    const closePanel = () => { panel.hidden = true }
+    panel.querySelector('.build-close').addEventListener('click', closePanel)
+
+    game.state.controls.events.on('buildDown', () =>
+    {
+        if(document.querySelector('.title-screen')?.hidden === false || document.querySelector('.pause-menu')?.hidden === false)
+            return
+        if(builds.mode)
+            builds.leave()
+        else if(!panel.hidden)
+            closePanel()
+        else
+            openPanel()
+    })
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.code !== 'Escape')
+            return
+        if(!panel.hidden)
+            closePanel()
+        else if(builds.mode)
+            builds.leave()
+    })
+    bar.querySelector('.build-turn').addEventListener('click', () => builds.rotate())
+    bar.querySelector('.build-place').addEventListener('click', () => builds.place())
+    bar.querySelector('.build-done').addEventListener('click', () => builds.leave())
+
+    builds.events.on('mode', (mode) =>
+    {
+        bar.hidden = !mode
+        if(mode)
+            what.textContent = `Placing: ${BUILD_PIECES[mode.piece].name}`
+    })
+    let shown = null
+    const watch = () =>
+    {
+        requestAnimationFrame(watch)
+        const reason = builds.preview?.problem ?? ''
+        if(reason !== shown)
+        {
+            shown = reason
+            problem.textContent = reason
+            bar.classList.toggle('is-blocked', !!reason)
+        }
+    }
+    watch()
+
+    builds.events.on('built', (built, first) =>
+    {
+        audio.play('place', { volume: 0.6, rate: 0.75, gap: 0.05 })
+        setTimeout(() => audio.play('place', { volume: 0.5, rate: 1.1, gap: 0.05 }), 120)
+        game.view.player.playOnce('interact-right', 1, true)
+        if(first)
+            notify({ title: `You built a ${BUILD_PIECES[built.piece].name.toLowerCase()}!`, detail: `Your first one in this valley: +3 echoes` }, { kind: 'corner' })
+    })
+    builds.events.on('blocked', (reason) => notify(reason, { kind: 'corner', key: 'build' }))
+    builds.events.on('short', (piece) => notify(`${BUILD_PIECES[piece].name}: you need ${missing(corners.inventory, piece)}`, { kind: 'corner', key: 'build' }))
+    builds.events.on('apart', (piece) =>
+    {
+        audio.play('place', { volume: 0.5, rate: 1.3, gap: 0.05 })
+        game.view.player.playOnce('pick-up', 0.5)
+        notify(`Took the ${BUILD_PIECES[piece.piece].name.toLowerCase()} apart: ${recipeText(piece.piece)} back in your hotbar`, { kind: 'corner', key: 'build' })
+    })
+    builds.events.on('full', () => notify('No room in your hotbar to take that apart', { kind: 'corner', key: 'build' }))
+}
+
+/** Swimming: a splash going in, and the first time, a word on how it works. */
+function setUpSwimming(game)
+{
+    const SWAM_KEY = 'echo-valley:swam'
+    const player = game.state.player
+    player.events.on('swimStart', () =>
+    {
+        audio.play('place', { volume: 0.55, rate: 0.45, gap: 0.2 })
+        let told = false
+        try { told = localStorage.getItem(SWAM_KEY) === '1' } catch {}
+        if(told)
+            return
+        try { localStorage.setItem(SWAM_KEY, '1') } catch {}
+        notify({ title: 'You’re swimming', detail: 'Paddle anywhere you like: you float, and walk out wherever the bank rises' }, { kind: 'info' })
+    })
+    player.events.on('swimEnd', () => audio.play('place', { volume: 0.3, rate: 0.7, gap: 0.2 }))
+}
+
+/**
+ * The hotbar along the bottom: five slots of found things, the selected one held in the hands. The
+ * wheel or 1-5 choose (in Corners.js); a click or tap here does too. The name of what is now held
+ * shows above it for a moment.
+ */
+function setUpHotbar(game)
+{
+    const corners = game.state.corners
+    const bar = document.querySelector('.hotbar')
+    const name = document.querySelector('.hotbar-name')
+    const ICONS = { stone: '🪨', log: '🪵', flower: '🌼', mushroom: '🍄', shell: '🐚' }
+    const slots = [...bar.querySelectorAll('.hotbar-slot')]
+    slots.forEach((slot, i) => slot.addEventListener('click', () => corners.choose((inventory) => { inventory.selected = i }, i)))
+
+    let drawn = ''
+    let nameTimer = 0
+    const showName = () =>
+    {
+        const thing = corners.carrying
+        name.textContent = thing ? CORNER_THINGS[thing.kind].label.replace(/^./, (c) => c.toUpperCase()) : 'Empty hands'
+        name.classList.remove('is-gone')
+        name.hidden = false
+        clearTimeout(nameTimer)
+        nameTimer = setTimeout(() => name.classList.add('is-gone'), 1400)
+    }
+    corners.events.on('select', showName)
+    const draw = () =>
+    {
+        requestAnimationFrame(draw)
+        const { slots: held, selected } = corners.inventory
+        const signature = `${selected}|${held.map((slot) => slot ? `${slot.kind}${slot.ids.length}` : '').join(',')}`
+        if(signature === drawn)
+            return
+        drawn = signature
+        slots.forEach((element, i) =>
+        {
+            const slot = held[i]
+            element.classList.toggle('is-selected', i === selected)
+            element.querySelector('.slot-icon').textContent = slot ? ICONS[slot.kind] ?? '•' : ''
+            element.querySelector('.slot-count').textContent = slot && slot.ids.length > 1 ? slot.ids.length : ''
+            element.setAttribute('aria-label', `Slot ${i + 1}: ${slot ? `${slot.ids.length} × ${CORNER_THINGS[slot.kind].label}` : 'empty'}`)
+            element.setAttribute('aria-pressed', i === selected ? 'true' : 'false')
+        })
+    }
+    draw()
+}
+
+/**
+ * Camp corners: the Q prompt (pick up, set down), a word when a corner is made or a friend claims
+ * theirs, and the Corners tab of the journal: what friends would love, and every corner made.
+ */
+function setUpCorners(game)
+{
+    const corners = game.state.corners
+    const prompt = document.querySelector('.carry-prompt')
+    const label = prompt.querySelector('.carry-label')
+    const where = document.querySelector('.corners-where')
+    const list = document.querySelector('.corners-journal')
+    prompt.addEventListener('click', () => corners.act())
+    const throwPrompt = document.querySelector('.throw-prompt')
+    throwPrompt.addEventListener('click', () => corners.throw())
+
+    let said = ''
+    const watch = () =>
+    {
+        requestAnimationFrame(watch)
+        const builds = game.state.builds
+        throwPrompt.hidden = !corners.canThrowNow || !!builds.mode
+        let text = ''
+        const [px, , pz] = game.state.player.position.current
+        const far = (t) => (t ? Math.hypot(t.x - px, t.z - pz) : Infinity)
+        if(builds.mode)
+            text = ''
+        else if(builds.near && far(builds.near) <= far(corners.nearest))
+            text = `Take apart the ${BUILD_PIECES[builds.near.piece].name.toLowerCase()}`
+        else if(corners.carrying)
+            text = `Set down the ${CORNER_THINGS[corners.carrying.kind].label}`
+        else if(corners.nearest)
+            text = `Pick up the ${CORNER_THINGS[corners.nearest.kind].label}`
+        if(text === said)
+            return
+        said = text
+        label.textContent = text
+        prompt.hidden = !text
+    }
+    watch()
+
+    const render = () =>
+    {
+        const crew = corners.crew
+        where.textContent = crew.length
+            ? 'Carry found things to camp and set them down together. Your friends would love these corners:'
+            : 'Carry found things to camp and set them down together: three of a kind make a corner. Friends who come home will tell you the corner they would love.'
+        const items = []
+        if(crew.length)
+        {
+            const wishes = document.createElement('ol')
+            for(const letter of crew)
+            {
+                const item = document.createElement('li')
+                const done = !!corners.claimed[letter]
+                const wish = cornerOf(corners.claimed[letter] ?? corners.tastes[letter])
+                item.className = `is-wish${done ? ' is-done' : ''}`
+                item.textContent = `${profile(letter).name}: ${wish.name} (${wish.recipe})${done ? ': theirs now' : ''}`
+                wishes.append(item)
+            }
+            const head = document.createElement('h3')
+            head.innerHTML = '<span>Wishes</span>'
+            const got = document.createElement('span')
+            got.textContent = `${crew.filter((l) => corners.claimed[l]).length} of ${crew.length}`
+            head.append(got)
+            items.push(head, wishes)
+        }
+        const head = document.createElement('h3')
+        head.innerHTML = '<span>Corner Journal</span>'
+        const got = document.createElement('span')
+        got.textContent = `${corners.journal.size} of ${ALL_CORNERS.length}`
+        head.append(got)
+        items.push(head)
+        for(const base of CORNER_KINDS)
+        {
+            const group = document.createElement('ol')
+            for(const key of ALL_CORNERS.filter((k) => k.startsWith(`${base}+`)))
+            {
+                const made = corners.journal.has(key)
+                const item = document.createElement('li')
+                item.className = made ? 'is-wish' : 'is-unheard'
+                item.textContent = made ? `${cornerOf(key).name}: ${cornerOf(key).recipe}` : `? ${cornerOf(key).recipe}`
+                group.append(item)
+            }
+            items.push(group)
+        }
+        list.replaceChildren(...items)
+    }
+    render()
+    document.querySelector('.voices-open').addEventListener('click', render)
+
+    corners.events.on('pick', (thing) =>
+    {
+        game.view.player.playOnce('pick-up', 0.5) // bending down for it, unhurried (walking carries on)
+        audio.play('place', { volume: 0.6, rate: 1.4, gap: 0.05 })
+        if(!corners.journal.size && !corners.placed.length)
+            notify(`You picked up ${CORNER_THINGS[thing.kind].a}. Set ${CORNER.least} of a kind down together at camp to make a corner`, { kind: 'corner' })
+    })
+    corners.events.on('drop', () =>
+    {
+        game.view.player.playOnce('pick-up', 0.5) // the same bend, to set it down
+        audio.play('place', { volume: 0.6, rate: 0.9, gap: 0.05 })
+    })
+    // throwing mushrooms: a flick, a bounce, a soft landing (or a plop), and the first time, a word
+    const THROWN_KEY = 'echo-valley:thrown'
+    corners.events.on('windup', () => game.view.player.playOnce(THROW.swing, 1, true)) // the arm swings
+    corners.events.on('throw', () => audio.play('click', { volume: 0.55, rate: 0.55, gap: 0.05 }))
+    corners.events.on('bounce', () => audio.play('place', { volume: 0.35, rate: 1.9, gap: 0.05 }))
+    corners.events.on('land', (thing, startled) =>
+    {
+        audio.play('place', { volume: 0.45, rate: 1.25, gap: 0.05 })
+        if(startled)
+            notify(startled > 1 ? 'Boing! The animals nearby scatter' : 'Boing! Something nearby bolts', { kind: 'corner', key: 'startle' })
+    })
+    corners.events.on('splash', () =>
+    {
+        audio.play('place', { volume: 0.5, rate: 0.5, gap: 0.05 })
+        notify('Plop! The mushroom sinks into the water', { kind: 'corner', key: 'splash' })
+    })
+    corners.events.on('pick', (thing) =>
+    {
+        let told = false
+        try { told = localStorage.getItem(THROWN_KEY) === '1' } catch {}
+        if(told || !canThrow(thing.kind))
+            return
+        try { localStorage.setItem(THROWN_KEY, '1') } catch {}
+        notify({ title: 'Mushrooms can be thrown', detail: 'Press R (LB on a controller) to lob it ahead. It lands to be picked up again' }, { kind: 'info' })
+    })
+    corners.events.on('wet', () => notify('Not in the water: find dry ground to set it down', { kind: 'corner' }))
+    corners.events.on('full', (thing) => notify(`Your hotbar is full: set something down to make room for ${CORNER_THINGS[thing.kind].a}`, { kind: 'corner', key: 'full' }))
+    corners.events.on('select', () => audio.play('click', { volume: 0.25, rate: 1.5, gap: 0.03 }))
+    corners.events.on('made', (made, first) =>
+    {
+        audio.play('place', { volume: 0.8, rate: 1.2, gap: 0.05 })
+        setTimeout(() => audio.play('place', { volume: 0.7, rate: 1.6, gap: 0.05 }), 130)
+        notify({ title: first ? 'New corner!' : 'Corner made', detail: first ? `${made.name}: new in your Corner Journal` : made.name }, { kind: 'corner' })
+        render()
+    })
+    corners.events.on('claim', (letter, made) =>
+    {
+        setTimeout(() => audio.play('place', { volume: 0.9, rate: 1.0, gap: 0.1 }), 500)
+        setTimeout(() => audio.play('place', { volume: 0.8, rate: 1.5, gap: 0.1 }), 650)
+        setTimeout(() => audio.play('place', { volume: 0.7, rate: 2.0, gap: 0.1 }), 800)
+        notify({ title: `${profile(letter).name} loves the ${made.name}`, detail: `It is their corner now. They gave you ${CORNER.reward} echoes` }, { kind: 'friend' })
+        render()
+    })
+}
+
+/**
+ * The valley's mood: a word about it when a valley opens (once a browser session), a word as it
+ * lifts, and the first time moon echoes come out at night.
+ */
+function setUpMood(game)
+{
+    const weather = game.state.weather
+    const mood = MOODS[weather.mood]
+    const told = `echo-valley:mood-told:${game.seed}`
+    let said = false
+    try { said = sessionStorage.getItem(told) === '1' } catch {}
+    setTimeout(() =>
+    {
+        if(said || weather.moodStrength <= 0)
+            return
+        notify({ title: mood.name, detail: `${mood.about} Bring friends home and it will lift.` }, { kind: 'mood' })
+        try { sessionStorage.setItem(told, '1') } catch {}
+    }, 6500)
+    weather.events.on('mood', (stage) =>
+    {
+        audio.play('place', { volume: 0.7, rate: 0.85, gap: 0.1 })
+        setTimeout(() => audio.play('place', { volume: 0.6, rate: 1.25, gap: 0.1 }), 180)
+        notify({ title: liftWords(weather.mood, stage), detail: stage >= 4 ? '' : `${mood.name} is lifting as friends come home` }, { kind: 'mood' })
+    })
+
+    // the first moon echoes of the night
+    let wasOut = false
+    setInterval(() =>
+    {
+        const out = game.state.sun.position.y < -0.02
+        if(out && !wasOut && [...game.state.collectibles.echoes.values()].some((echo) => echo.moon))
+            notify({ title: 'The moon echoes are out', detail: 'Silvery echoes only show after dark' }, { kind: 'moon' })
+        wasOut = out && (wasOut || [...game.state.collectibles.echoes.values()].some((echo) => echo.moon))
+    }, 1000)
+}
+
+/** Camper jobs: a word when you empty the echo basket the gatherers fill. */
+function setUpCampJobs(game)
+{
+    game.state.campJobs.events.on('collect', (n) =>
+    {
+        audio.play('place', { volume: 0.8, rate: 1.3, gap: 0.1 })
+        notify(`Your friends gathered ${n} echo${n === 1 ? '' : 'es'} for you`, { kind: 'echo' })
+    })
+}
+
+/** Knacks: a word when a friend teaches you one. */
+function setUpKnacks(game)
+{
+    game.state.knacks.events.on('learn', (knack) =>
+    {
+        setTimeout(() =>
+        {
+            audio.play('place', { volume: 0.8, rate: 1.5, gap: 0.1 })
+            notify(`${profile(knack.letter).name} taught you a knack: ${knack.name} (${knack.about})`, { kind: 'knack' })
+        }, 3000)
+    })
+}
+
+/** Grut's cave: a word the first time you find it, and each time you step in. */
+function setUpCave(game)
+{
+    const cave = game.state.cave
+    cave.events.on('enter', (first) =>
+    {
+        if(first)
+        {
+            audio.play('place', { volume: 0.7, rate: 0.6, gap: 0.1 })
+            notify('You found Grut\'s cave! A cosy den, and echoes glowing at the back', { kind: 'place' })
+        }
+        else
+            notify('Grut\'s cave', { kind: 'place' })
+    })
+}
+
+function setUpCollectibles(game)
+{
+    const counter = document.querySelector('.echoes')
+    const badge = document.querySelector('.power-badge')
+    const collectibles = game.state.collectibles
+    // what is left to spend at the echo stone
+    const echoCount = counter.querySelector('.echo-count')
+    const showCount = () => { echoCount.textContent = `${game.state.upgrades.balance}` }
+    showCount()
+    game.state.upgrades.events.on('buy', showCount)
+
+    collectibles.events.on('echo', (count, echo) =>
+    {
+        showCount()
+        counter.classList.remove('is-pulsing')
+        void counter.offsetWidth // restart the pulse
+        counter.classList.add('is-pulsing')
+        // a rising note: sky echoes ring higher
+        audio.play('place', { volume: 0.55, rate: (echo.high ? 1.6 : 1.15) + Math.random() * 0.15, gap: 0.03 })
+        if(echo.moon)
+            notify(`Moon echo! ${count} collected`, { kind: 'moon', key: 'echoes' })
+        else if(echo.high)
+            notify(`Sky echo! ${count} collected`, { kind: 'echo', key: 'echoes' })
+        else if(count % 25 === 0)
+            notify(`${count} echoes collected`, { kind: 'echo', key: 'echoes' })
+    })
+
+    collectibles.events.on('bundle', () =>
+    {
+        showCount()
+        counter.classList.remove('is-pulsing')
+        void counter.offsetWidth
+        counter.classList.add('is-pulsing')
+    })
+
+    collectibles.events.on('power', (kind, power) =>
+    {
+        audio.play('place', { volume: 0.8, rate: 0.7, gap: 0.1 })
+        notify(`${power.label}: ${power.hint} for ${collectibles.duration} seconds`, { kind: 'power' })
+    })
+
+    collectibles.events.on('expire', (kind) => notify(`${POWER_UPS[kind].label} wore off`, { kind: 'power' }))
+
+    // the active power-up and its countdown
+    setInterval(() =>
+    {
+        const active = Object.keys(collectibles.active)
+        badge.hidden = active.length === 0
+        if(!active.length)
+            return
+        badge.textContent = active.map((kind) => `${POWER_UPS[kind].label} ${Math.ceil(collectibles.remaining(kind))}s`).join(' · ')
+        badge.style.color = POWER_UPS[active[active.length - 1]].colour
+    }, 200)
+}
+
+function setUpCamp(game)
+{
+    const pointer = document.querySelector('.camp-pointer')
+    const arrow = pointer.querySelector('.camp-arrow')
+    const label = pointer.querySelector('.camp-label')
+    const camp = game.state.camp
+    const WELCOME_KEY = 'echo-valley:welcomed'
+
+    if(!localStorage.getItem(WELCOME_KEY))
+    {
+        setTimeout(() => notify('This is your camp. Follow the smoke to find your way back.', { kind: 'camp' }), 1500)
+        try { localStorage.setItem(WELCOME_KEY, '1') } catch {}
+    }
+    camp.events.on('arrive', () => notify('Back at camp', { kind: 'camp' }))
+
+    // which way camp is, compared to where the camera looks; shown once you have wandered off
+    setInterval(() =>
+    {
+        if(camp.distance > 40)
+            pointer.hidden = false
+        else if(camp.distance < 30)
+            pointer.hidden = true
+        if(pointer.hidden)
+            return
+        const relative = camp.bearing - game.state.player.camera.thirdPerson.theta
+        arrow.style.transform = `rotate(${-relative}rad)`
+        const party = game.state.festival.status
+        wayWords(label, party === 'ready' ? 'Festival at camp' : party === 'on' ? 'Festival' : 'Camp', camp.distance)
+    }, 150)
+}
+
+/**
+ * The night festival: word when everyone is home, the festival itself, and the card at its end that
+ * offers the next valley (a new seed), or to keep exploring this one.
+ */
+function setUpFestival(game)
+{
+    const festival = game.state.festival
+    const card = document.querySelector('.finale-card')
+    const text = card.querySelector('.finale-text')
+    const stats = card.querySelector('.finale-stats')
+    const next = card.querySelector('.finale-next')
+    const friends = document.querySelector('.camp-friends')
+
+    const open = () =>
+    {
+        const state = game.state
+        const count = state.favours.others.length
+        const thanks = festivalThanks(state.favours.others.filter((l) => state.favours.arrived.has(l)), (l) => profile(l).name)
+        text.textContent = `All ${count} friends came home to camp. The valley danced round the fire, and every friend let a lantern go into the night sky. ${thanks.length ? `Thanks to everyone's work: ${thanks.slice(0, 6).join(', ')}${thanks.length > 6 ? ', and more' : ''}. ` : ''}This valley stays open to roam, or a new one is waiting.`
+        const items = scrapbook({
+            friends: count,
+            echoes: state.collectibles.count,
+            corners: state.corners.corners.length,
+            voices: state.voices.taken.size,
+            lookouts: state.lookouts.count,
+            lookoutsTotal: state.lookouts.list.length,
+            spotted: state.wildlife.spotted.size,
+            spottedTotal: Object.keys(SPECIES).length,
+        })
+        stats.replaceChildren(...items.map(([value, label]) =>
+        {
+            const item = document.createElement('li')
+            const strong = document.createElement('strong')
+            strong.textContent = value
+            item.append(strong, label)
+            return item
+        }))
+        next.textContent = `A new valley: ${festival.next}`
+        card.hidden = false
+    }
+    const close = () => { card.hidden = true }
+    card.querySelector('.close').addEventListener('click', close)
+    card.querySelector('.finale-stay').addEventListener('click', close)
+    next.addEventListener('click', () =>
+    {
+        const url = new URL(location.href)
+        url.searchParams.set('seed', festival.next)
+        goTo(url.href)
+    })
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.code === 'Escape' && !card.hidden)
+            close()
+    })
+    card.addEventListener('keydown', (event) => event.stopPropagation()) // keys on the card's buttons do not move the player
+
+    // once it is over, the friends counter brings the card back
+    const markDone = () =>
+    {
+        friends.classList.add('is-done')
+        friends.setAttribute('role', 'button')
+        friends.tabIndex = 0
+        friends.title = 'Everyone is home and the festival is over: click for the next valley'
+    }
+    if(festival.status === 'done')
+        markDone()
+    friends.addEventListener('click', () => festival.status === 'done' ? open() : openFriends())
+    friends.addEventListener('keydown', (event) =>
+    {
+        if(event.code === 'Enter' || event.code === 'Space')
+        {
+            event.preventDefault()
+            open()
+        }
+    })
+
+    festival.events.on('ready', () =>
+    {
+        setTimeout(() => notify(festival.night
+            ? 'Everyone is home! Come back to the fire tonight for the festival'
+            : 'Everyone is home! Tonight there will be a festival by the fire: be at camp after dark', { kind: 'festival' }), 2500)
+    })
+    festival.events.on('start', () =>
+    {
+        audio.play('place', { volume: 0.9, rate: 1.0, gap: 0.1 })
+        setTimeout(() => audio.play('place', { volume: 0.8, rate: 1.5, gap: 0.1 }), 150)
+        setTimeout(() => audio.play('place', { volume: 0.7, rate: 2.0, gap: 0.1 }), 300)
+        notify('The festival has begun! Everyone is celebrating by the fire', { kind: 'festival' })
+    })
+    festival.events.on('dance', () => notify({ title: 'Everyone is dancing!', detail: 'Your friends are dancing round the bonfire' }, { kind: 'festival' }))
+    festival.events.on('release', () =>
+    {
+        audio.play('place', { volume: 0.8, rate: 0.8, gap: 0.1 })
+        setTimeout(() => audio.play('place', { volume: 0.7, rate: 1.2, gap: 0.1 }), 250)
+        setTimeout(() => audio.play('place', { volume: 0.6, rate: 1.6, gap: 0.1 }), 500)
+        notify({ title: 'The lanterns are going up', detail: 'One for every friend who came home' }, { kind: 'festival' })
+    })
+    festival.events.on('end', () =>
+    {
+        markDone()
+        notify(festival.night ? 'The last echoes fade: the festival is over' : 'Dawn: the festival is over', { kind: 'festival' })
+        setTimeout(open, 2500)
+    })
+
+    // a reminder, once a night, if the festival is waiting and you are away from camp
+    let remindedAt = -Infinity
+    setInterval(() =>
+    {
+        const now = game.state.time.elapsed
+        if(festival.status === 'ready' && festival.night && game.state.camp.distance > 45 && now - remindedAt > 120)
+        {
+            remindedAt = now
+            notify('Night has come: the festival is waiting for you at camp', { kind: 'festival' })
+        }
+    }, 1000)
+}
+
+/**
+ * Sharing: a seed makes the same valley for everyone, so a link with the seed in it is the valley.
+ * The Share button sends (or copies) that link with how far you have got; opening such a link says
+ * so, as a friendly challenge. The dice opens a random valley.
+ */
+function setUpSharing(game)
+{
+    const state = game.state
+    const total = state.favours.others.length
+
+    const panel = document.querySelector('.share-panel')
+    const field = panel.querySelector('.share-link')
+    const status = panel.querySelector('.share-status')
+    const close = () => { panel.hidden = true }
+    panel.querySelector('.close').addEventListener('click', close)
+    panel.addEventListener('keydown', (event) =>
+    {
+        event.stopPropagation() // keys in the panel do not move the player
+        if(event.code === 'Escape')
+            close()
+    })
+
+    const share = async () =>
+    {
+        const done = state.festival.status === 'done'
+        const home = state.favours.campCount
+        const link = shareLink(location.href, game.seed, home)
+        const text = shareText(game.seed, home, total, done)
+        // phones and tablets: the system share sheet
+        if(navigator.share && matchMedia('(pointer: coarse)').matches)
+        {
+            try
+            {
+                await navigator.share({ title: 'Echo Valley', text, url: link })
+                return
+            }
+            catch(error)
+            {
+                if(error?.name === 'AbortError')
+                    return
+            }
+        }
+        // elsewhere: the link, ready to copy, and copied already where the browser allows it
+        panel.querySelector('.share-text').textContent = text
+        field.value = link
+        status.textContent = 'Select the link and copy it'
+        panel.hidden = false
+        field.focus()
+        field.select()
+        try
+        {
+            await navigator.clipboard.writeText(`${text} ${link}`)
+            if(field.value === link)
+                status.textContent = 'Copied, with a note about your progress: paste it to a friend'
+        }
+        catch {}
+    }
+    document.querySelector('.seed-share').addEventListener('click', share)
+    document.querySelector('.finale-share').addEventListener('click', share)
+
+    document.querySelector('.seed-random').addEventListener('click', () =>
+    {
+        const url = new URL(location.href)
+        url.searchParams.set('seed', nextSeed(`${game.seed}:${Date.now()}:${Math.random()}`))
+        url.searchParams.delete('home')
+        goTo(url.href)
+    })
+
+    // opened from a shared link: say how far the sharer got, then tidy the address
+    const shared = readShared(location.search, total)
+    if(new URLSearchParams(location.search).has('home'))
+    {
+        const url = new URL(location.href)
+        url.searchParams.delete('home')
+        history.replaceState(null, '', url)
+    }
+    if(shared)
+        setTimeout(() => notify(sharedWelcome(game.seed, shared, total), { kind: 'friend' }), 3000)
+}
+
+/**
+ * Saving: this valley is the one to come back to, where the player stands is kept every few seconds
+ * (and on leaving the page), and the first visit in a browser session to a valley with progress
+ * offers to continue it or start a new one.
+ */
+function setUpSaving(game)
+{
+    const state = game.state
+    const fresh = !hasProgress((k) => localStorage.getItem(k), game.seed)
+    try { localStorage.setItem(LAST_SEED_KEY, game.seed) } catch {}
+
+    const save = () =>
+    {
+        if(game.importing) // a save file has just been brought in: leave it be
+            return
+        state.player.savePlace()
+        state.favours.save()
+    }
+    setInterval(save, 2000)
+    window.addEventListener('pagehide', save)
+    document.addEventListener('visibilitychange', () => document.hidden && save())
+
+}
+
+/**
+ * The title screen: what you see first when the game opens. The valley carries on behind it, the
+ * camera slowly circling your camp, with Continue (or Play), a new valley, your character, the
+ * options and the credits. Moving to another valley from inside the game skips it.
+ */
+function setUpTitle(game, menu)
+{
+    const state = game.state
+    const ui = document.querySelector('.ui')
+    const title = document.querySelector('.title-screen')
+    const credits = title.querySelector('.credits-panel')
+    const play = title.querySelector('.title-play')
+    const foot = title.querySelector('.title-foot')
+    const loading = document.querySelector('.loading')
+    let skip = false
+    try
+    {
+        skip = sessionStorage.getItem(SKIP_TITLE_KEY) === '1'
+        sessionStorage.removeItem(SKIP_TITLE_KEY)
+    }
+    catch {}
+    if(skip)
+        return
+
+    // what Play says: carry on with this valley, or start it
+    const progress = hasProgress((k) => localStorage.getItem(k), game.seed)
+    const total = state.favours.others.length
+    play.querySelector('.title-play-text').textContent = progress ? 'Continue' : 'Play'
+    play.querySelector('.title-play-sub').textContent = progress
+        ? `“${game.seed}” · ${state.favours.campCount} / ${total} friends home`
+        : `The valley “${game.seed}”`
+    const showCharacter = () =>
+    {
+        showFace(game, title.querySelector('.title-face'), state.player.character)
+        title.querySelector('.title-character-name').textContent = profile(state.player.character).name
+    }
+    showCharacter()
+
+    notify.hold(true)
+    ui.classList.add('is-title')
+    title.hidden = false
+    play.focus()
+
+    // the camera drifts slowly round the camp while you choose
+    const camera = state.player.camera.thirdPerson
+    const before = { theta: camera.theta, phi: camera.phi, distance: camera.distance }
+    let last = performance.now()
+    const drift = (now) =>
+    {
+        if(title.hidden)
+            return
+        const dt = Math.min(0.1, (now - last) / 1000)
+        last = now
+        camera.theta = camera.theta + dt * 0.07
+        camera.phi = 1.22
+        camera.distance = 11
+        foot.textContent = loading.classList.contains('is-hidden') ? `Valley “${game.seed}”` : 'Growing the valley…'
+        if(!menu.isOpen() && document.querySelector('.character-panel').hidden && title.querySelector('.credits-panel').hidden)
+            showCharacter()
+        requestAnimationFrame(drift)
+    }
+    requestAnimationFrame(drift)
+
+    const begin = () =>
+    {
+        if(title.hidden)
+            return
+        title.hidden = true
+        ui.classList.remove('is-title')
+        camera.theta = before.theta
+        camera.phi = before.phi
+        camera.distance = before.distance
+        // nothing walks on from a key pressed on the title
+        for(const name of Object.keys(state.controls.keys.down))
+            state.controls.keys.down[name] = false
+        notify.hold(false)
+        audio.play('place', { volume: 0.7, rate: 1.2, gap: 0.1 })
+        if(settings.mouseLook && !matchMedia('(pointer: coarse)').matches)
+            state.viewport.pointerLock.activate()
+    }
+    play.addEventListener('click', begin)
+    title.querySelector('.title-new').addEventListener('click', () =>
+    {
+        const url = new URL(location.href)
+        url.search = ''
+        url.searchParams.set('seed', nextSeed(`${game.seed}:${Date.now()}:${Math.random()}`))
+        goTo(url.href)
+    })
+    title.querySelector('.title-character').addEventListener('click', () => document.querySelector('.character-button').click())
+    title.querySelector('.title-options').addEventListener('click', () =>
+    {
+        menu.openPage('options')
+        // opened from the title, Done goes straight back to it (not to the pause menu)
+        // (the menu's own Done handler, added first, has already turned back to its main page)
+        document.querySelector('.pause-page[data-page="options"] .pause-done').addEventListener('click', () =>
+        {
+            if(!title.hidden)
+                menu.close()
+        }, { once: true })
+    })
+    title.querySelector('.title-credits').addEventListener('click', () =>
+    {
+        credits.hidden = false
+        credits.querySelector('.close').focus()
+    })
+    credits.querySelector('.close').addEventListener('click', () =>
+    {
+        credits.hidden = true
+        title.querySelector('.title-credits').focus()
+    })
+
+    // keys: Enter or Space starts; Esc closes the credits; nothing reaches the game behind
+    const keys = (event) =>
+    {
+        if(title.hidden || menu.isOpen() || !document.querySelector('.character-panel').hidden)
+            return
+        if(event.type === 'keydown' && event.code === 'Escape' && !credits.hidden)
+        {
+            credits.hidden = true
+            event.stopImmediatePropagation()
+            return
+        }
+        if(event.type === 'keydown' && (event.code === 'Enter' || event.code === 'Space') && credits.hidden && !(event.target instanceof HTMLButtonElement && event.target !== play))
+        {
+            event.preventDefault()
+            begin()
+        }
+        if(event.code !== 'Tab')
+            event.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', keys, { capture: true })
+    window.addEventListener('keyup', keys, { capture: true })
+}
+
+/** Open the Journal on its Friends tab (from the HUD's friends counter). */
+function openFriends()
+{
+    document.querySelector('.menu-button').click()
+    document.querySelector('.voices-open').click()
+    document.querySelector('.pause-tabs [data-tab="friends"]').click()
+}
+
+/**
+ * The friends tracker (friendsLogic.js): the Journal's Friends tab lists everyone, what they are
+ * doing and roughly where; and a new player who has not found anyone yet gets a gentle nudge.
+ */
+function setUpFriends(game)
+{
+    const state = game.state
+    const favours = state.favours
+    const where = document.querySelector('.friends-where')
+    const list = document.querySelector('.friends-list')
+    const now = () => state.time.elapsed
+    const lines = () =>
+    {
+        const [x, , z] = state.player.position.current
+        return friendLines({
+            letters: favours.others,
+            atCamp: favours.atCamp,
+            active: favours.active,
+            plans: favours.plans,
+            homes: favours.residents,
+            player: { x, z },
+            progressWords: (letter) => progressText(favours.active[letter], favours.plans[letter], now()),
+        })
+    }
+    const render = () =>
+    {
+        const all = lines()
+        const home = all.filter((line) => line.status === 'home').length
+        where.textContent = home === all.length
+            ? 'Everyone is home. Spend a night at camp for the festival.'
+            : `${home} of ${all.length} friends are home. Find the others by the gold ! over their heads, and help them with a favour.`
+        list.replaceChildren(...all.map((line) =>
+        {
+            const item = document.createElement('li')
+            item.className = `friend is-${line.status}`
+            const face = document.createElement('span')
+            face.className = 'face list-face'
+            face.setAttribute('aria-hidden', 'true')
+            showFace(game, face, line.letter)
+            const words = document.createElement('span')
+            words.className = 'friend-words'
+            const name = document.createElement('strong')
+            name.textContent = profile(line.letter).name
+            const what = document.createElement('span')
+            what.textContent = line.words
+            words.append(name, what)
+            item.append(face, words)
+            return item
+        }))
+    }
+    document.querySelector('.voices-open').addEventListener('click', render)
+    document.querySelector('.pause-tabs [data-tab="friends"]').addEventListener('click', render)
+
+    // a new valley: say what the game is about, and if nobody has been found after a while, who is nearest
+    const fresh = () => favours.atCamp.length === 0 && Object.keys(favours.active).length === 0
+    if(!fresh())
+        return
+    const talk = matchMedia('(pointer: coarse)').matches ? 'tap Talk' : 'press E'
+    let told = 0
+    const nudge = setInterval(() =>
+    {
+        if(!fresh())
+            return clearInterval(nudge)
+        if(document.querySelector('.title-screen') && !document.querySelector('.title-screen').hidden)
+            return
+        const t = now()
+        if(told === 0 && t > 6)
+        {
+            told = 1
+            notify({ title: 'Bring your friends home', detail: `17 friends live around the valley. Find one with a gold ! over their head and ${talk} to hear their favour.` }, { kind: 'friend' })
+        }
+        else if(told === 1 && t > 75)
+        {
+            told = 2
+            const words = firstNudge(lines(), (letter) => profile(letter).name)
+            if(words)
+                notify(words, { kind: 'friend' })
+            clearInterval(nudge)
+        }
+    }, 1000)
+}
+
+/**
+ * Save files (saveFileLogic.js): Export downloads every valley's progress, the journal and the
+ * settings as one small file; Import reads such a file back (after asking) and reloads.
+ */
+function setUpSaveFiles(game)
+{
+    const status = document.querySelector('.saves-status')
+    const picker = document.querySelector('.saves-file')
+    document.querySelector('.saves-export').addEventListener('click', () =>
+    {
+        game.state.player.savePlace()
+        game.state.favours.save()
+        const entries = Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)])
+        const blob = new Blob([packSaves(entries)], { type: 'application/json' })
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(blob)
+        link.download = `echo-valley-saves-${new Date().toISOString().slice(0, 10)}.json`
+        document.body.append(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000)
+        const count = valleysIn(entries)
+        status.textContent = `Saved a copy of ${count} valley${count === 1 ? '' : 's'} to your downloads.`
+    })
+    document.querySelector('.saves-import').addEventListener('click', () => picker.click())
+    picker.addEventListener('change', async () =>
+    {
+        const file = picker.files?.[0]
+        picker.value = ''
+        if(!file)
+            return
+        const result = unpackSaves(await file.text())
+        if(result.error)
+        {
+            status.textContent = result.error
+            return
+        }
+        const count = valleysIn(result.entries)
+        if(!window.confirm(`Bring in ${count} valley${count === 1 ? '' : 's'} from this file? Valleys in both will use the file’s progress.`))
+            return
+        // the page would save over what was brought in as it closes, so stop saving first
+        game.importing = true
+        for(const [key, value] of result.entries)
+            try { localStorage.setItem(key, value) } catch {}
+        location.reload()
+    })
+}
+
+function setUpFavours(game, stone)
+{
+    const favours = game.state.favours
+    const card = document.querySelector('.favour-card')
+    const parts = {
+        name: card.querySelector('.favour-name'),
+        role: card.querySelector('.favour-role'),
+        text: card.querySelector('.favour-text'),
+        face: card.querySelector('.favour-face'),
+        hint: card.querySelector('.favour-hint'),
+        progress: card.querySelector('.favour-progress'),
+        buttons: card.querySelector('.favour-buttons'),
+    }
+    const prompt = document.querySelector('.talk-prompt')
+    const promptLabel = prompt.querySelector('.talk-label')
+    const list = document.querySelector('.favour-list')
+    const friends = document.querySelector('.camp-friends')
+    const pointer = document.querySelector('.favour-pointer')
+    const pointerArrow = pointer.querySelector('.favour-arrow')
+    const pointerLabel = pointer.querySelector('.favour-label')
+    const now = () => game.state.time.elapsed
+
+    let talkingTo = null // the person the card is about
+    let primary = null // what E does while the card is open
+    let hideTimer = null
+
+    const close = () =>
+    {
+        card.hidden = true
+        talkingTo = null
+        primary = null
+    }
+
+    /** Show the card: who, what they say, and buttons [label, action, isPrimary]. */
+    const show = (letter, text, { hint = '', progress = '', buttons = [], person = null, linger = 0 } = {}) =>
+    {
+        clearTimeout(hideTimer)
+        const p = profile(letter)
+        showFace(game, parts.face, letter)
+        parts.name.textContent = p.name
+        parts.role.textContent = p.role
+        parts.text.textContent = `“${text}”`
+        parts.hint.textContent = hint
+        parts.hint.hidden = !hint
+        parts.progress.textContent = progress
+        parts.progress.hidden = !progress
+        parts.buttons.replaceChildren()
+        primary = null
+        for(const [label, action, isPrimary] of buttons)
+        {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.textContent = label
+            button.classList.toggle('primary', !!isPrimary)
+            button.addEventListener('click', () => action())
+            parts.buttons.append(button)
+            if(isPrimary)
+                primary = action
+        }
+        talkingTo = person
+        card.hidden = false
+        if(linger)
+            hideTimer = setTimeout(close, linger)
+    }
+
+    // a friend with a knack to teach says so when asking their favour
+    const teaches = (letter, hint) =>
+    {
+        if(!game.state.knacks.wouldTeach(letter))
+            return hint
+        const knack = KNACKS[letter]
+        return `${hint ? `${hint} ` : ''}Help them and they will teach you a knack: ${knack.name} (${knack.about}).`
+    }
+
+    const talk = (person) =>
+    {
+        const letter = person.character
+        const plan = favours.plans[letter]
+        const status = favours.status(letter)
+        const accept = () =>
+        {
+            favours.accept(letter)
+            close()
+        }
+        if(status === 'camp')
+            show(letter, campGreeting(letter, `${Date.now()}`, profile(game.state.player.character).name), { person, hint: [jobOf(letter) ? `At camp, ${profile(letter).name} ${jobOf(letter).label}.` : '', wishFor(game, letter)].filter(Boolean).join(' '), buttons: [['Bye', close, true]] })
+        else if(status === 'new')
+            show(letter, plan.ask, { person, hint: teaches(letter, plan.hint), buttons: [['Sure!', accept, true], ['Not now', close]] })
+        else if(status === 'failed')
+            show(letter, plan.retry ?? 'Want another go?', { person, buttons: [['Try again', accept, true], ['Not now', close]] })
+        else
+            show(letter, plan.ask, {
+                person,
+                hint: teaches(letter, plan.hint),
+                progress: progressText(favours.active[letter], plan, now()),
+                buttons: [['On it', close, true], ['Give up', () => { favours.giveUp(letter); close() }]],
+            })
+    }
+
+    const tryTalk = () =>
+    {
+        if(!card.hidden && primary)
+            return primary()
+        if(stone.isOpen())
+            return stone.close()
+        const person = favours.nearestResident()
+        if(person)
+            talk(person)
+        else if(game.state.upgrades.nearStone())
+            stone.open()
+        else if(game.state.foxFriend.near)
+            game.state.foxFriend.pet()
+    }
+    game.state.controls.events.on('talkDown', tryTalk)
+    prompt.addEventListener('click', tryTalk)
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.code === 'Escape' && !card.hidden)
+            close()
+    })
+
+    const showFriends = () =>
+    {
+        const total = favours.others.length
+        friends.querySelector('.friends-count').textContent = `${favours.campCount}`
+        friends.querySelector('.friends-total').textContent = ` / ${total}`
+        friends.querySelector('.ring-fill').style.strokeDasharray = `${(favours.campCount / Math.max(1, total)) * 100} 100`
+        friends.setAttribute('aria-label', `${favours.campCount} of ${total} friends home at camp`)
+    }
+    showFriends()
+
+    favours.events.on('accept', (letter) =>
+    {
+        audio.play('click', { volume: 0.6 })
+        notify(`Favour for ${profile(letter).name}: ${favours.plans[letter].title}`, { kind: 'favour' })
+    })
+    favours.events.on('complete', (letter, plan) =>
+    {
+        audio.play('place', { volume: 0.9, rate: 0.8, gap: 0.1 })
+        setTimeout(() => audio.play('place', { volume: 0.7, rate: 1.2, gap: 0.1 }), 160)
+        show(letter, plan.thanks, { progress: `${profile(letter).name} is heading to camp, and colour is coming back round their home`, linger: 7000 })
+        showFriends()
+        friends.classList.remove('is-pulsing')
+        void friends.offsetWidth // restart the pulse
+        friends.classList.add('is-pulsing')
+    })
+    favours.events.on('arrive', (letter) =>
+    {
+        audio.play('place', { volume: 0.5, rate: 0.6, gap: 0.2 })
+        notify(`${profile(letter).name} has arrived at camp and pitched a tent`, { kind: 'friend' })
+    })
+    favours.events.on('fail', (letter, plan) => notify(`${profile(letter).name}: ${plan.retry ?? 'Out of time!'}`, { kind: 'favour' }))
+    favours.events.on('progress', (letter) =>
+    {
+        const progress = favours.active[letter]
+        if(progress)
+            notify(`${favours.plans[letter].title}: ${progressText(progress, favours.plans[letter], now())}`, { kind: 'favour', key: 'progress' })
+    })
+
+    const coarse = matchMedia('(pointer: coarse)')
+    let lastPlaying = game.state.player.character
+    setInterval(() =>
+    {
+        const [px, , pz] = game.state.player.position.current
+
+        // the talk prompt, while someone is close enough
+        const person = favours.nearestResident()
+        const atStone = !person && game.state.upgrades.nearStone()
+        const fox = !person && !atStone && game.state.foxFriend.near && !game.state.foxFriend.petting
+        prompt.hidden = (!person && !atStone && !fox) || (!card.hidden && talkingTo === person) || stone.isOpen()
+        if(person)
+            promptLabel.textContent = `${coarse.matches ? 'Talk to' : 'talk to'} ${profile(person.character).name}`
+        else if(atStone)
+            promptLabel.textContent = `${coarse.matches ? 'Use' : 'use'} the echo stone`
+        else if(fox)
+            promptLabel.textContent = `${coarse.matches ? 'Pet' : 'pet'} ${game.state.foxFriend.name}`
+        // walked off mid-conversation
+        if(talkingTo && !card.hidden && Math.hypot(talkingTo.x - px, talkingTo.z - pz) > 9)
+            close()
+
+        // the favours under way
+        const active = Object.entries(favours.active)
+        list.hidden = active.length === 0
+        list.replaceChildren(...active.map(([letter, progress]) =>
+        {
+            const item = document.createElement('li')
+            const face = document.createElement('span')
+            face.className = 'face list-face'
+            face.setAttribute('aria-hidden', 'true')
+            showFace(game, face, letter)
+            item.append(face)
+            const who = document.createElement('span')
+            who.className = 'who'
+            who.textContent = `${favours.plans[letter].title} `
+            const how = document.createElement('span')
+            how.className = 'how'
+            how.textContent = `· ${profile(letter).name} · ${progressText(progress, favours.plans[letter], now())}`
+            item.append(who, how)
+            return item
+        }))
+
+        // which way the nearest beam still to reach is
+        let best = null
+        for(const [letter, progress] of active)
+        {
+            if(progress.failed)
+                continue
+            favours.plans[letter].targets.forEach((target, i) =>
+            {
+                const d = Math.hypot(target.x - px, target.z - pz)
+                if(!progress.visited[i] && (!best || d < best.d))
+                    best = { target, d, letter }
+            })
+        }
+        pointer.hidden = !best || best.d < 8
+        if(!pointer.hidden)
+        {
+            const bearing = Math.atan2(-(best.target.x - px), -(best.target.z - pz))
+            const relative = bearing - game.state.player.camera.thirdPerson.theta
+            pointerArrow.style.transform = `rotate(${-relative}rad)`
+            wayWords(pointerLabel, favours.plans[best.letter].title, best.d)
+        }
+
+        if(lastPlaying !== game.state.player.character)
+        {
+            lastPlaying = game.state.player.character
+            showFriends()
+        }
+    }, 200)
+}
+
+/**
+ * The echo stone's panel (spend echoes on upgrades) and the lantern's pointer. Returns the
+ * controls the talk key uses: open, close and isOpen.
+ */
+function setUpStone(game)
+{
+    const upgrades = game.state.upgrades
+    const panel = document.querySelector('.stone-panel')
+    const balance = panel.querySelector('.stone-balance')
+    const list = panel.querySelector('.stone-list')
+
+    let shown = ''
+    const render = () =>
+    {
+        const total = upgrades.state.collectibles.count
+        shown = `${upgrades.balance}:${JSON.stringify(upgrades.levels)}`
+        balance.textContent = `${upgrades.balance} echoes to spend (${total} collected in this valley). Each upgrade costs more than the last.`
+        list.replaceChildren(...KINDS.map((kind) =>
+        {
+            const upgrade = UPGRADES[kind]
+            const level = upgrades.levels[kind]
+            const check = upgrades.check(kind)
+            const item = document.createElement('li')
+            const what = document.createElement('div')
+            what.className = 'what'
+            const name = document.createElement('span')
+            name.className = 'name'
+            name.textContent = upgrade.label
+            const pips = document.createElement('span')
+            pips.className = 'pips'
+            pips.textContent = '●'.repeat(level) + '○'.repeat(upgrade.levels - level)
+            pips.setAttribute('aria-label', `level ${level} of ${upgrade.levels}`)
+            const about = document.createElement('div')
+            about.className = 'about'
+            about.textContent = level < upgrade.levels ? upgrade.about[level] : `${upgrade.about[upgrade.levels - 1]} (done)`
+            what.append(name, pips, about)
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.disabled = !check.ok
+            button.textContent = check.reason === 'max' ? (level >= upgrade.levels ? 'Done' : '—') : `Buy · ${check.price}`
+            if(check.reason === 'short')
+                button.title = `${check.price - upgrades.balance} more echoes needed`
+            button.addEventListener('click', () =>
+            {
+                if(upgrades.buy(kind))
+                    render()
+            })
+            item.append(what, button)
+            return item
+        }))
+    }
+
+    const open = () =>
+    {
+        render()
+        panel.hidden = false
+    }
+    const close = () => { panel.hidden = true }
+    panel.querySelector('.close').addEventListener('click', close)
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.code === 'Escape' && !panel.hidden)
+            close()
+    })
+
+    upgrades.events.on('buy', (kind, level) =>
+    {
+        audio.play('place', { volume: 0.9, rate: 1.4, gap: 0.1 })
+        setTimeout(() => audio.play('place', { volume: 0.7, rate: 1.9, gap: 0.1 }), 120)
+        notify(`${UPGRADES[kind].label}${UPGRADES[kind].levels > 1 ? ` ${level}` : ''}: ${UPGRADES[kind].about[level - 1]}`, { kind: 'upgrade' })
+    })
+
+    // a nudge the first time there are enough echoes for something
+    let told = upgrades.balance >= PRICES[0]
+    const nudge = () =>
+    {
+        if(!told && KINDS.some((kind) => upgrades.check(kind).ok))
+        {
+            told = true
+            notify('You have enough echoes for an upgrade: spend them at the echo stone in camp', { kind: 'upgrade' })
+        }
+    }
+    game.state.collectibles.events.on('echo', nudge)
+    game.state.collectibles.events.on('bundle', nudge)
+
+    // the lantern: which way to the nearest person who still has a favour to ask
+    const lantern = document.querySelector('.lantern-pointer')
+    const arrow = lantern.querySelector('.lantern-arrow')
+    const label = lantern.querySelector('.lantern-label')
+    setInterval(() =>
+    {
+        if(!panel.hidden && !upgrades.nearStone())
+            close() // walked away
+        else if(!panel.hidden && shown !== `${upgrades.balance}:${JSON.stringify(upgrades.levels)}`)
+            render() // echoes came in
+
+        const favours = game.state.favours
+        lantern.hidden = !upgrades.levels.lantern
+        if(lantern.hidden)
+            return
+        const [px, , pz] = game.state.player.position.current
+        let best = null
+        for(const letter of favours.others)
+        {
+            if(!['new', 'failed'].includes(favours.status(letter)))
+                continue
+            const person = game.state.wanderers.people.get(`res:${letter}`)
+            const x = person ? person.x : favours.residents[letter].homeX
+            const z = person ? person.z : favours.residents[letter].homeZ
+            const d = Math.hypot(x - px, z - pz)
+            if(!best || d < best.d)
+                best = { x, z, d, letter }
+        }
+        lantern.hidden = !best || best.d < 6
+        if(lantern.hidden)
+            return
+        const bearing = Math.atan2(-(best.x - px), -(best.z - pz))
+        arrow.style.transform = `rotate(${-(bearing - game.state.player.camera.thirdPerson.theta)}rad)`
+        wayWords(label, profile(best.letter).name, best.d)
+    }, 200)
+
+    return { open, close, isOpen: () => !panel.hidden }
+}
+
+function setUpCharacter(game)
+{
+    const button = document.querySelector('.character-button')
+    const panel = document.querySelector('.character-panel')
+    const list = panel.querySelector('.character-list')
+    let letter = PROFILES[game.character] ? game.character : 'a'
+    const portraits = game.portraits
+    // the HUD's portrait: the character's own face, once drawn (their initial until then)
+    const showFace = (which) => portraits.get(which).then((url) =>
+    {
+        if(which !== letter)
+            return
+        button.style.backgroundImage = `url(${url})`
+        button.classList.add('has-portrait')
+    }).catch(() => {})
+
+    const choose = (next, announce = true) =>
+    {
+        letter = next
+        localStorage.setItem(CHARACTER_KEY, letter)
+        game.setCharacter(letter)
+        const p = profile(letter)
+        button.querySelector('.portrait-letter').textContent = p.name.replace(/^(Old|Grandpa|Officer|Captain|Mr\.|Unit)\s+/, '')[0]
+        button.title = `${p.name}, ${p.role.toLowerCase()}: choose a character (G cycles)`
+        button.setAttribute('aria-label', `Playing ${p.name}. Choose a character`)
+        button.style.setProperty('--portrait', PORTRAIT_COLOURS[LETTERS.indexOf(letter) % PORTRAIT_COLOURS.length])
+        button.classList.remove('has-portrait')
+        button.style.backgroundImage = ''
+        showFace(letter)
+        for(const card of list.children)
+            card.classList.toggle('is-current', card.dataset.letter === letter)
+        if(announce)
+            notify(`You are ${p.name}, ${p.role.toLowerCase()}. ${p.traits[0]}.`, { kind: 'friend' })
+    }
+
+    // One card per character: who they are, how they move, what is special about them
+    const bar = (label, value) =>
+        `<div class="stat"><span>${label}</span><span class="bar"><span style="width:${Math.min(100, Math.round(value * 62))}%"></span></span></div>`
+    for(const l of LETTERS)
+    {
+        const p = profile(l)
+        const card = document.createElement('button')
+        card.type = 'button'
+        card.className = 'character-card'
+        card.dataset.letter = l
+        card.dataset.testid = `character-${l}`
+        card.style.setProperty('--portrait', PORTRAIT_COLOURS[LETTERS.indexOf(l) % PORTRAIT_COLOURS.length])
+        card.innerHTML = `
+            <span class="card-face" aria-hidden="true"></span>
+            <span class="card-name">${p.name}</span>
+            <span class="card-role">${p.role}</span>
+            <span class="card-bio">${p.bio}</span>
+            ${bar('Walk', p.stats.walk)}${bar('Run', p.stats.run)}${bar('Jump', p.stats.jump * (p.jumps / 2))}
+            <ul class="card-traits">${p.traits.map((t) => `<li>${t}</li>`).join('')}</ul>`
+        card.addEventListener('click', () =>
+        {
+            choose(l)
+            close()
+        })
+        list.append(card)
+    }
+
+    let facesDrawn = false
+    const drawFaces = async() =>
+    {
+        if(facesDrawn)
+            return
+        facesDrawn = true
+        for(const card of list.children)
+        {
+            try
+            {
+                const url = await portraits.get(card.dataset.letter)
+                card.querySelector('.card-face').style.backgroundImage = `url(${url})`
+            }
+            catch {}
+        }
+    }
+    const open = () =>
+    {
+        drawFaces()
+        panel.hidden = false
+        list.querySelector('.is-current')?.focus()
+    }
+    const close = () => { panel.hidden = true }
+    // clicks and drags in the menu must not turn the camera, and typing there must not move the player
+    for(const element of [button, panel])
+        element.addEventListener('pointerdown', (event) => event.stopPropagation())
+    panel.addEventListener('keydown', (event) =>
+    {
+        if(event.key === 'Escape')
+            close()
+        event.stopPropagation()
+    })
+    // on phones the portrait opens a little sheet (menu, journal, postcard, character) instead,
+    // so the edges of the screen stay clear for the touch controls
+    const compact = matchMedia('(pointer: coarse), (max-width: 640px)')
+    const sheet = document.querySelector('.hud-sheet')
+    const closeSheet = () => { sheet.hidden = true }
+    button.addEventListener('click', () =>
+    {
+        if(compact.matches)
+        {
+            sheet.hidden = !sheet.hidden
+            if(!sheet.hidden)
+                sheet.querySelector('button').focus()
+            return
+        }
+        panel.hidden ? open() : close()
+    })
+    sheet.addEventListener('click', (event) =>
+    {
+        const what = event.target.closest('[data-sheet]')?.dataset.sheet
+        if(!what)
+            return
+        closeSheet()
+        if(what === 'menu') document.querySelector('.menu-button').click()
+        if(what === 'journal') openFriends()
+        if(what === 'postcard') document.querySelector('.postcard-button').click()
+        if(what === 'character') open()
+        if(what === 'build') game.state.controls.events.emit('buildDown')
+    })
+    window.addEventListener('pointerdown', (event) =>
+    {
+        if(!sheet.hidden && !sheet.contains(event.target) && !button.contains(event.target))
+            closeSheet()
+    })
+    window.addEventListener('keydown', (event) => event.code === 'Escape' && !sheet.hidden && closeSheet())
+    panel.querySelector('.close').addEventListener('click', close)
+
+    // G cycles through the characters without opening the menu
+    game.state.controls.events.on('characterDown', () => choose(LETTERS[(LETTERS.indexOf(letter) + 1) % LETTERS.length]))
+
+    choose(letter, false)
+
+    // People you meet greet you by name; a friendly character waves back
+    game.state.wanderers.events.on('greet', (person) =>
+    {
+        const name = profile(person.character).name
+        const asking = person.resident && ['new', 'failed'].includes(game.state.favours.status(person.character))
+        notify(asking ? `${name} wants a word: ${matchMedia('(pointer: coarse)').matches ? 'tap Talk' : 'press E'}` : `${name} says hello`, { kind: 'friend' })
+        if(profile(letter).quirks.wavesBack)
+            setTimeout(() => game.view.player.playOnce('emote-yes'), 400)
+    })
+
+    // The orc's ground pound
+    game.state.wildlife.events.on('groundPound', () => audio.play('thunder', { volume: 0.45, rate: 1.8, gap: 0.3 }))
+}
+
+function setUpSpotted(game)
+{
+    const label = document.querySelector('.spotted')
+    const wildlife = game.state.wildlife
+    const total = Object.keys(SPECIES).length
+    const show = () =>
+    {
+        const names = [...wildlife.spotted].map((name) => SPECIES[name].label)
+        label.querySelector('.spotted-text').textContent = `Spotted ${names.length} / ${total}`
+        flashHud(label)
+        label.title = names.length ? `Spotted: ${names.join(', ')}` : 'Drive close to wildlife to spot it'
+    }
+    show()
+
+    wildlife.events.on('spotted', (species) =>
+    {
+        show()
+        notify(wildlife.spotted.size === total
+            ? `${SPECIES[species].label} spotted — you have found every animal in the valley!`
+            : `${SPECIES[species].label} spotted (${wildlife.spotted.size} / ${total})`, { kind: 'wildlife' })
+    })
+}
+
+function setUpSound(game)
+{
+    // M mutes and unmutes; remembered in this browser
+    const apply = () => audio.configure(audioSettings(settings))
+    apply()
+    settingsChanged.add(apply)
+    audio.music(true)
+    window.addEventListener('keydown', (event) =>
+    {
+        if(event.code !== 'KeyM' || event.repeat)
+            return
+        settings.muted = !settings.muted
+        saveSettings()
+        notify(settings.muted ? 'Sound off (M)' : 'Sound on', { kind: 'sound', key: 'sound' })
+    })
+
+    // Wind and birdsong by day, rain and stronger wind in bad weather
+    let festivalMusic = false
+    setInterval(() =>
+    {
+        const player = game.state.player
+        const weather = game.state.weather
+        const progress = game.state.day.progress
+        const night = progress > 0.55 && progress < 0.95
+        const driving = false // on foot: no engine
+        const mix = ambientMix({
+            mode: 'surface',
+            dist: 150,
+            biome: 'forest',
+            elevation: Math.max(0, player.position.current[1]) * 4,
+            driving,
+            night,
+            weather: weather.storm > 0.5 ? 'storm' : weather.rain > 0.05 ? 'rain' : 'clear',
+        })
+        // rain and wind follow the weather's strength, not just its kind
+        mix.rain = Math.min(1, mix.rain * Math.min(1, weather.rain / 0.7))
+        mix.wind = Math.min(1, mix.wind + 0.25 * weather.overcast)
+        // a hushed valley has no birdsong until the hush lifts
+        mix.forest *= birdsong(weather.mood, weather.moodStrength)
+        // the festival's tune near camp, in place of the background music
+        const party = game.state.festival.status === 'on'
+        mix.festival = party ? 0.85 * Math.max(0, Math.min(1, 1 - (game.state.camp.distance - 25) / 120)) : 0
+        if(party !== festivalMusic)
+        {
+            festivalMusic = party
+            audio.music(!party)
+        }
+        audio.setMix(mix)
+    }, 250)
+
+    // Thunder follows each lightning strike after a moment, as if the strike were a few hundred metres away
+    let last = game.state.time.elapsed
+    setInterval(() =>
+    {
+        const now = game.state.time.elapsed
+        for(const at of strikesBetween(game.state.weather.seed, last, now, game.state.weather.storm))
+        {
+            const delay = 400 + Math.random() * 2200
+            setTimeout(() => audio.play('thunder', { volume: 0.6 + Math.random() * 0.4, gap: 0.8 }), delay)
+        }
+        last = now
+    }, 100)
+}
