@@ -23,6 +23,10 @@ uniform sampler2D uPathMap; // the mountain trails: no grass on them
 uniform vec3 uPathArea;
 uniform vec3 uClearing; // x, z and radius of a trampled patch (the camp); radius 0: none
 uniform vec3 uClearingB; // and another (the floor of Grut's cave)
+uniform vec4 uClearingRect; // a turned box: x, z, half width, half depth (the dojo and its yard); width 0: none
+uniform float uClearingAngle;
+uniform vec4 uClearingRectB; // and another (Kage's hideout, its cellar, steps and path)
+uniform float uClearingAngleB;
 uniform vec3 uPatches[16]; // little trampled patches under the corners and things set down at camp (radius 0: none)
 uniform vec3 uTrample[20]; // grass pressed down round the player and the animals near them (radius 0: none)
 
@@ -95,6 +99,24 @@ void main()
         scale *= mix(0.12, 1.0, smoothstep(uClearing.z * 0.65, uClearing.z, distance(modelCenter.xz, uClearing.xy)));
     if(uClearingB.z > 0.0)
         scale *= mix(0.05, 1.0, smoothstep(uClearingB.z * 0.85, uClearingB.z, distance(modelCenter.xz, uClearingB.xy)));
+    if(uClearingRect.z > 0.0)
+    {
+        vec2 off = modelCenter.xz - uClearingRect.xy;
+        float c = cos(uClearingAngle);
+        float s = sin(uClearingAngle);
+        vec2 local = vec2(off.x * c - off.y * s, off.x * s + off.y * c);
+        vec2 edge = abs(local) - uClearingRect.zw;
+        scale *= mix(0.08, 1.0, smoothstep(-1.0, 0.5, max(edge.x, edge.y)));
+    }
+    if(uClearingRectB.z > 0.0)
+    {
+        vec2 off = modelCenter.xz - uClearingRectB.xy;
+        float c = cos(uClearingAngleB);
+        float s = sin(uClearingAngleB);
+        vec2 local = vec2(off.x * c - off.y * s, off.x * s + off.y * c);
+        vec2 edge = abs(local) - uClearingRectB.zw;
+        scale *= mix(0.0, 1.0, smoothstep(-1.0, 0.5, max(edge.x, edge.y)));
+    }
     for(int i = 0; i < 16; i++)
     {
         vec3 trodden = uPatches[i];

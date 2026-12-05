@@ -25,6 +25,15 @@ import Corners from './Corners.js'
 import Builds from './Builds.js'
 import Trails from './Trails.js'
 import CampVisits from './CampVisits.js'
+import Bigfoot from './Bigfoot.js'
+import Ducks from './Ducks.js'
+import Blobs from './Blobs.js'
+import WorldMap from './WorldMap.js'
+import Sightings from './Sightings.js'
+import KarateCow from './KarateCow.js'
+import Dojo from './Dojo.js'
+import Hideout from './Hideout.js'
+import Kage from './Kage.js'
 import FoxFriend from './FoxFriend.js'
 
 export default class State
@@ -63,12 +72,22 @@ export default class State
         this.upgrades = new Upgrades()
         this.knacks = new Knacks()
         this.trails = new Trails()
+        this.dojo = new Dojo()
+        this.hideout = new Hideout()
+        this.kage = new Kage()
         this.scenery = new Scenery()
         this.campChat = new CampChat()
         this.campJobs = new CampJobs()
         this.corners = new Corners()
         this.builds = new Builds()
         this.campVisits = new CampVisits()
+        this.bigfoot = new Bigfoot()
+        this.ducks = new Ducks()
+        this.blobs = new Blobs()
+        this.map = new WorldMap()
+        this.sightings = new Sightings()
+        this.karateCow = new KarateCow()
+        this.dojo.listen()
         this.foxFriend = new FoxFriend()
         this.festival = new Festival()
     }
@@ -99,6 +118,15 @@ export default class State
         this.corners.update()
         this.builds.update()
         this.campVisits.update()
+        this.bigfoot.update()
+        this.ducks.update()
+        this.blobs.update()
+        this.map.update()
+        this.sightings.update()
+        this.karateCow.update()
+        this.dojo.update()
+        this.hideout.update()
+        this.kage.update()
         this.foxFriend.update()
         this.favours.update()
         this.festival.update()

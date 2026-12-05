@@ -88,8 +88,8 @@ export default class Wildlife
     {
         if(herd.x === fromX && herd.z === fromZ || (herd.species === 'bird' && herd.moving))
             return
-        // trees and rocks, and the walls of Grut's cave
-        const cave = (this.state.cave?.bodies ?? []).filter((b) => Math.abs(b.x - herd.x) < 4 && Math.abs(b.z - herd.z) < 4)
+        // trees and rocks, and the cut into the hill at Grut's cave (they keep out of it)
+        const cave = (this.state.cave?.fence ?? []).filter((b) => Math.abs(b.x - herd.x) < 4 && Math.abs(b.z - herd.z) < 4)
         const bodies = [...(this.state.scenery?.bodiesNear(herd.x, herd.z, 2) ?? []), ...cave]
         if(!bodies.length)
             return

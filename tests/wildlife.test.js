@@ -1,6 +1,6 @@
 // Phase 3: herds are placed by the seed, keep to land, wander near home and run from the player.
 import { describe, it, expect } from 'vitest'
-import { SPECIES, CELL, HOME_RANGE, MIN_ELEVATION, herdInCell, herdsAround, createHerd, stepHerd, memberOffset, dryHome } from '../sources/Game/State/wildlifeLogic.js'
+import { SPECIES, CELL, HOME_RANGE, MIN_ELEVATION, herdInCell, herdsAround, createHerd, stepHerd, memberOffset, memberSpot, dryHome } from '../sources/Game/State/wildlifeLogic.js'
 import { MODEL, put } from '../sources/Game/View/wildlifeModels.js'
 
 const flat = () => 5 // rolling land everywhere
@@ -110,6 +110,20 @@ describe('how herds behave', () =>
         stepHerd(flock, 1 / 30, { x: 5, z: 0 }, flat)
         expect(flock.moving).toBe(true)
     })
+
+    it('birds that flee over a lake fly on to land before they settle', () =>
+    {
+        // a lake from x = 10 to x = 120, land beyond it
+        const lake = (x) => (x > 10 && x < 120 ? -4 : 3)
+        const flock = createHerd({ id: 'b', species: 'bird', size: 6, homeX: 0, homeZ: 0, rngSeed: 3 })
+        flock.heading = Math.PI / 2 // facing east, over the lake
+        const player = { x: -5, z: 0 }
+        for(let i = 0; i < 30 * 30 && !(flock.mode === 'graze' && flock.x > 20); i++)
+            stepHerd(flock, 1 / 30, player, lake)
+        expect(flock.mode).toBe('graze')
+        expect(lake(flock.x)).toBeGreaterThan(MIN_ELEVATION)
+        expect(flock.x).toBeGreaterThanOrEqual(120)
+    })
 })
 
 describe('models', () =>
@@ -156,6 +170,30 @@ describe('dry homes', () =>
     {
         expect(dryHome(spec, () => -10)).toBe(false)
         expect(dryHome(spec, () => false)).toBe(null)
-        expect(dryHome({ ...spec, species: 'bird' }, () => -10)).toMatchObject({ homeX: 0, homeZ: 0 })
+        // birds too: a flock never nests out on a lake
+        expect(dryHome({ ...spec, species: 'bird' }, () => -10)).toBe(false)
     })
 })
+
+describe('herd members near water', () =>
+{
+    it('step in towards the herd rather than stand out over a lake', () =>
+    {
+        const herd = createHerd({ id: 'w', species: 'deer', size: 6, homeX: 0, homeZ: 0, rngSeed: 3 })
+        const lake = (x) => (x > 1 ? -4 : 3) // the shore runs just east of the herd
+        for(let m = 0; m < 6; m++)
+        {
+            const spot = memberSpot(herd, m, lake)
+            expect(lake(spot.x, spot.z)).toBeGreaterThan(0.3)
+        }
+        // on dry land they keep their usual places
+        const land = () => 5
+        for(let m = 0; m < 6; m++)
+        {
+            const spot = memberSpot(herd, m, land)
+            const offset = memberOffset(herd, m)
+            expect(spot).toEqual({ x: offset.x, z: offset.z })
+        }
+    })
+})
+

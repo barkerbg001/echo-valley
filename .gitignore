@@ -17,3 +17,8 @@ reports/
 research_notes/
 STORE_READINESS_REPORT.md
 docs/GAME_DESIGN.md
+
+# Blender backups and single preview renders (the build script remakes them; the sheet is kept)
+*.blend1
+art/**/preview-*.png
+!art/**/preview-sheet.png

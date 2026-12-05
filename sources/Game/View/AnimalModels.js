@@ -9,7 +9,8 @@ import { clone as cloneModel } from 'three/examples/jsm/utils/SkeletonUtils.js'
  * walks, running when it flees, grazing or looking about when it stands.
  *
  * SPECIES: for each species drawn this way, its models (by kind: a file and a height in metres),
- * how many may be animated at once, how near, and which of the model's animations to play.
+ * how many may be animated at once, how near, and which of the model's animations to play (and the
+ * folder under public/ they are in, if not animals/).
  */
 export const SPECIES = {
     deer: {
@@ -43,6 +44,17 @@ export const SPECIES = {
         extra: ['dance', 'gesture-positive'], // for a fox friend being petted
         kindOf: () => 'fox',
     },
+    goat: {
+        // made in Blender for Echo Valley (art/goats/build_goats.py), in public/creatures/
+        folder: 'creatures/',
+        kinds: { goat: { file: 'goat-white.glb', height: 1.12 }, goatBrown: { file: 'goat-brown.glb', height: 1.12 } },
+        pool: 20,
+        near: 75,
+        walk: 'walk',
+        run: 'run',
+        still: ['graze', 'idle', 'graze', 'look', 'idle', 'graze'],
+        kindOf: (i) => (i % 3 === 0 ? 'goatBrown' : 'goat'),
+    },
 }
 
 export default class AnimalModels
@@ -61,7 +73,7 @@ export default class AnimalModels
     async load()
     {
         const loader = new GLTFLoader()
-        const base = `${import.meta.env.BASE_URL}animals/`
+        const base = `${import.meta.env.BASE_URL}${this.spec.folder ?? 'animals/'}`
         const sources = {}
         for(const [kind, { file }] of Object.entries(this.spec.kinds))
             sources[kind] = await loader.loadAsync(`${base}${file}`)

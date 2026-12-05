@@ -1,6 +1,6 @@
 // Water: dry land, wading and swimming; floating at the surface; slower through water.
 import { describe, it, expect } from 'vitest'
-import { WATER, DIVE, depthAt, waterMode, floorFor, waterSpeeds, createDive, stepDive, diveRoom, dipFor } from '../sources/Game/State/waterLogic.js'
+import { WATER, DIVE, HEAVY, depthAt, waterMode, floorFor, waterSpeeds, createDive, stepDive, diveRoom, dipFor } from '../sources/Game/State/waterLogic.js'
 import { terrainSampler } from '../sources/Game/State/campLogic.js'
 
 describe('water', () =>
@@ -104,3 +104,32 @@ describe('diving', () =>
         expect(dipFor(-8)).toBe(dipFor(8))
     })
 })
+
+describe('sinking with a stone', () =>
+{
+    const run = (dive, seconds, input) => { for(let i = 0; i < seconds * 20; i++) stepDive(dive, 0.05, input); return dive }
+
+    it('a stone in your hands drags you to the bottom, swimming up or not', () =>
+    {
+        expect(HEAVY.has('stone')).toBe(true)
+        expect(HEAVY.has('mushroom')).toBe(false)
+        const dive = run(createDive(), 2, { heavy: true, up: true, ground: -20 })
+        expect(dive.depth).toBeCloseTo(DIVE.sink * 2, 1)
+        const bed = run(createDive(), 5, { heavy: true, ground: -6 })
+        expect(bed.depth).toBeCloseTo(diveRoom(-6), 5) // on the lake bed, and no further
+    })
+
+    it('lets you float up once you let go, or once your breath runs out', () =>
+    {
+        const dive = run(createDive(), 3, { heavy: true, ground: -20 })
+        const deep = dive.depth
+        run(dive, 1, { ground: -20 })
+        expect(dive.depth).toBeLessThan(deep)
+        const held = run(createDive(), DIVE.breath + 0.5, { heavy: true, ground: -60 })
+        expect(held.gasping).toBe(true)
+        const bottom = held.depth
+        run(held, 1, { heavy: true, ground: -60 })
+        expect(held.depth).toBeLessThan(bottom) // gasping: up you go
+    })
+})
+

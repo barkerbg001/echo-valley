@@ -29,6 +29,8 @@ export default function TerrainMaterial()
             uRestoreTrails: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0, 0, 0, 0)) },
             uRestoreRadius: { value: 28 },
             uRestoreWidth: { value: 6 },
+            uCaveCut: { value: new THREE.Vector4(0, 0, 0, 0) }, // Grut's cave: the mouth's middle (x, z), half its width and its depth into the hill; width 0: none
+            uCaveAngle: { value: 0 }, // the way the cave's mouth faces
         },
         vertexShader: vertexShader,
         fragmentShader: fragmentShader

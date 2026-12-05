@@ -1,6 +1,6 @@
 // What you should hear at a place: plain data in, loop volumes (0–1) out. No Web Audio here, so it runs in tests.
 export const LOOPS = ['wind', 'surf', 'rain', 'forest', 'town', 'car', 'festival']; // the festival's loop is set by the game, not by ambientMix
-export const SHOTS = ['click', 'descend', 'place', 'thunder', 'splash', 'whoosh', 'knock', 'bubble', 'plop'];
+export const SHOTS = ['click', 'descend', 'place', 'thunder', 'splash', 'whoosh', 'knock', 'bubble', 'plop', 'quack', 'peep', 'moo'];
 
 const clamp = (v) => Math.max(0, Math.min(1, v));
 

@@ -68,6 +68,8 @@ export default class Corners
         this.recount(false)
         this.state.controls.events.on('carryDown', () => this.act())
         this.state.controls.events.on('throwDown', () => this.throw())
+        // out of breath under the water, a stone slips from your hands and settles on the bottom
+        this.state.player.events.on('letGo', () => this.letGo())
         this.state.controls.events.on('hotbar', (step) => this.choose(cycle, step))
         for(let i = 0; i < SLOTS; i++)
             this.state.controls.events.on(`slot${i + 1}Down`, () => this.choose(select, i))
@@ -182,7 +184,8 @@ export default class Corners
         {
             const spot = this.dropAt
             const ground = this.state.chunks.getElevationForPosition(spot.x, spot.z)
-            if(typeof ground !== 'number' || ground < 0.15)
+            // in the water you can't set things down, unless you're down on the bottom with them
+            if(typeof ground !== 'number' || (ground < 0.15 && !this.state.player.underwater))
             {
                 this.events.emit('wet', this.carrying)
                 return
@@ -224,6 +227,20 @@ export default class Corners
         this.events.emit('pick', thing, empty) // empty: it went straight into empty hands
         this.recount(true)
         return true
+    }
+
+    /** The held thing slips from the player's hands and settles on the lake bed, where they are. */
+    letGo()
+    {
+        const held = this.carrying
+        if(!held)
+            return
+        const [x, , z] = this.state.player.position.current
+        const thing = { id: held.id, kind: held.kind, x, z, turn: this.state.player.rotation }
+        this.carrying = null
+        this.placed.push(thing)
+        this.save()
+        this.events.emit('sank', thing)
     }
 
     /** Can the carried thing be thrown now? */

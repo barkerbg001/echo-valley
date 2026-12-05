@@ -142,18 +142,17 @@ export default class CameraThirdPerson
         const aspect = this.viewport.width / this.viewport.height
         let distance = this.orbit.distance * (aspect < 1 ? Math.min(1.6, 1 / Math.sqrt(aspect)) : 1)
         const { theta, phi } = this.orbit
-        // inside Grut's cave the camera tucks in, so it sees the den rather than the outside of the wall
+        // inside Grut's cave the camera tucks in: short of the walls along its line back, and under the roof
         const cave = this.state.cave
         let limit = 1e4
-        const room = cave ? roomBehind(cave, this.focus, Math.sin(theta), Math.cos(theta)) : Infinity
+        const room = cave?.at ? roomBehind(cave, cave.at, this.focus, Math.sin(theta), Math.cos(theta)) : Infinity
         if(room !== Infinity)
         {
-            // within the wall sideways, and under the roof
             limit = room / Math.max(0.2, Math.sin(phi))
-            const headroom = cave.y + cave.height - 0.6 - (this.focus[1] - this.aboveOffset)
+            const headroom = cave.ceiling - 0.5 - (this.focus[1] - this.aboveOffset)
             if(Math.cos(phi) > 0.05)
                 limit = Math.min(limit, headroom / Math.cos(phi))
-            limit = Math.max(1.5, limit)
+            limit = Math.max(1.2, limit)
         }
         // never inside the camp's tall pine (its trunk and the cone of its branches) or a tree trunk:
         // the camera comes in towards the player instead
@@ -173,7 +172,7 @@ export default class CameraThirdPerson
         // keep above the ground: rise smoothly over a hill behind the player, checking halfway too
         const chunks = this.state.chunks
         let need = 0
-        for(const t of [1, 0.6])
+        for(const t of cave?.at ? [] : [1, 0.6]) // (in the cave, the mountain is overhead, not underfoot)
         {
             const x = this.focus[0] + (this.position[0] - this.focus[0]) * t
             const z = this.focus[2] + (this.position[2] - this.focus[2]) * t

@@ -247,15 +247,26 @@ export default class Controls
 
         window.addEventListener('wheel', (event) =>
         {
-            if(event.target?.tagName !== 'CANVAS')
-                return
+            // anywhere over the game (the valley, the hotbar, the HUD), but not over a panel that
+            // scrolls itself or a box being typed in
+            // (with the mouse locked for looking about, every wheel event lands on the locked element, .game)
+            const target = event.target instanceof Element ? event.target : null
+            if(!document.pointerLockElement)
+            {
+                if(target?.closest('[role="dialog"], .pause-menu, .help-panel, .favour-list, input, textarea, select'))
+                    return
+                if(target && !target.closest('canvas, .ui, .game'))
+                    return
+            }
             event.preventDefault()
             const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1)
-            // a mouse notch is about 100 pixels; a touchpad sends many small ones, so add them up
+            // a mouse notch is about 100 pixels, one slot; a touchpad sends many small ones, so add them up
             wheeled += pixels
             if(Math.abs(wheeled) >= 50)
             {
-                this.events.emit('hotbar', Math.sign(wheeled))
+                const steps = Math.max(1, Math.round(Math.abs(wheeled) / 100))
+                for(let i = 0; i < steps; i++)
+                    this.events.emit('hotbar', Math.sign(wheeled))
                 wheeled = 0
             }
             clearTimeout(wheelRest)

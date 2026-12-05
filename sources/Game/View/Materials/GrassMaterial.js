@@ -31,6 +31,10 @@ export default function GrassMaterial()
             uPathArea: { value: new THREE.Vector3(0, 0, 1) },
             uClearing: { value: new THREE.Vector3(0, 0, 0) },
             uClearingB: { value: new THREE.Vector3(0, 0, 0) },
+            uClearingRect: { value: new THREE.Vector4(0, 0, 0, 0) }, // x, z, half width, half depth (the dojo); 0: none
+            uClearingAngle: { value: 0 },
+            uClearingRectB: { value: new THREE.Vector4(0, 0, 0, 0) }, // and another (Kage's hideout)
+            uClearingAngleB: { value: 0 },
             uPatches: { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) },
             uTrample: { value: Array.from({ length: 20 }, () => new THREE.Vector3(0, 0, 0)) },
             uFade: { value: 0 },

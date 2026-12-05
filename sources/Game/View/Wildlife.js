@@ -4,7 +4,7 @@ import View from '@/View/View.js'
 import State from '@/State/State.js'
 
 import { MODEL, SPECIES as LOOK, put } from './wildlifeModels.js'
-import { memberOffset } from '@/State/wildlifeLogic.js'
+import { memberOffset, memberSpot } from '@/State/wildlifeLogic.js'
 import { resolve, BODIES } from '@/State/collisionLogic.js'
 import AnimalModels from './AnimalModels.js'
 
@@ -37,8 +37,8 @@ export default class Wildlife
         this.legs = this.instanced(MODEL.limb, this.legMaterial, Wildlife.MAX_LEGS)
 
         this.color = new THREE.Color()
-        // animated deer and rabbits close by, once loaded (AnimalModels.js)
-        this.models = { deer: new AnimalModels(this.group, 'deer'), rabbit: new AnimalModels(this.group, 'rabbit'), fox: new AnimalModels(this.group, 'fox') }
+        // animated deer, rabbits, foxes and goats close by, once loaded (AnimalModels.js)
+        this.models = { deer: new AnimalModels(this.group, 'deer'), rabbit: new AnimalModels(this.group, 'rabbit'), fox: new AnimalModels(this.group, 'fox'), goat: new AnimalModels(this.group, 'goat') }
     }
 
     /**
@@ -50,7 +50,7 @@ export default class Wildlife
         const spots = this.view.grass?.material?.uniforms?.uTrample?.value
         if(!spots)
             return
-        const RADIUS = { rabbit: 2.2, fox: 2.2, doe: 2, stag: 2.2 }
+        const RADIUS = { rabbit: 2.2, fox: 2.2, doe: 2, stag: 2.2, goat: 1.8, goatBrown: 1.8 }
         const near = [{ x: px, z: pz, r: 0.9, d: 0 }]
         for(const pool of Object.values(this.models))
             for(const slot of pool.slots)
@@ -59,6 +59,9 @@ export default class Wildlife
                     const { x, z } = slot.root.position
                     near.push({ x, z, r: (RADIUS[slot.kind] ?? 1.2) * slot.root.scale.x, d: Math.hypot(x - px, z - pz) })
                 }
+        // and round the elemental blobs, which are small enough to vanish in a meadow
+        for(const spot of this.view.blobs?.spots() ?? [])
+            near.push({ ...spot, d: Math.hypot(spot.x - px, spot.z - pz) })
         near.sort((a, b) => a.d - b.d)
         for(const [i, spot] of spots.entries())
         {
@@ -104,9 +107,8 @@ export default class Wildlife
             const solid = flying ? [] : (this.state.scenery?.bodiesNear(herd.x, herd.z, 8) ?? [])
             for(let m = 0; m < herd.size; m++)
             {
-                const offset = memberOffset(herd, m)
-                let x = herd.x + offset.x
-                let z = herd.z + offset.z
+                // where it stands round the herd: never out over the water
+                let { x, z } = flying ? { x: herd.x + memberOffset(herd, m).x, z: herd.z + memberOffset(herd, m).z } : memberSpot(herd, m, elevation)
                 if(solid.length)
                     ({ x, z } = resolve(x, z, BODIES[herd.species]?.radius ?? 0.4, solid))
                 let heading = herd.moving ? herd.heading + (((m * 37) % 7) - 3) * 0.07 : herd.heading + m * 1.7
@@ -158,11 +160,14 @@ export default class Wildlife
                 }
 
                 const size = key === 'doe' ? scale * 0.9 : scale
-                // a deer or rabbit close by is the animated model instead (standing on the ground:
+                // goats come in white and brown (one in three brown), near and far alike
+                const brown = herd.species === 'goat' && m % 3 === 0
+                const kind = brown ? 'goatBrown' : key
+                // a deer, rabbit, fox or goat close by is the animated model instead (standing on the ground:
                 // the model hops by itself)
                 const pool = this.models[herd.species]
                 if(pool && !flying && Math.hypot(x - px, z - pz) < pool.near
-                    && pool.show(`${herd.id}:${m}`, key, x, Math.max(ground, 0) + (herd.species === 'rabbit' ? 0 : y - Math.max(ground, 0)), z, heading, slope, key === 'doe' ? size / 0.9 : herd.species === 'rabbit' ? size / 1.35 : size, { moving: herd.moving, fast: herd.speed > 3, m, clock: herd.clock }))
+                    && pool.show(`${herd.id}:${m}`, kind, x, Math.max(ground, 0) + (herd.species === 'rabbit' ? 0 : y - Math.max(ground, 0)), z, heading, slope, key === 'doe' ? size / 0.9 : herd.species === 'rabbit' ? size / 1.35 : size, { moving: herd.moving, fast: herd.speed > 3, m, clock: herd.clock }))
                     continue
                 const mesh = this.meshes[key]
                 const k = count[key]
@@ -170,7 +175,7 @@ export default class Wildlife
                     continue
                 count[key]++
                 put(mesh, k, x, y, z, heading, pitch, 0, 0, 0, 0, size, size, size)
-                mesh.setColorAt(k, this.color.set(look.tint).multiplyScalar(0.86 + ((m * 53) % 25) / 100))
+                mesh.setColorAt(k, this.color.set(brown ? '#8c5c3a' : look.tint).multiplyScalar(0.86 + ((m * 53) % 25) / 100))
 
                 if(look.legs.length && legs + 4 <= Wildlife.MAX_LEGS)
                 {

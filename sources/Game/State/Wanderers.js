@@ -119,9 +119,10 @@ export default class Wanderers
     {
         if(person.x === fromX && person.z === fromZ)
             return
-        // trees and rocks, and the walls of Grut's cave
-        const cave = (this.state.cave?.bodies ?? []).filter((b) => Math.abs(b.x - person.x) < 4 && Math.abs(b.z - person.z) < 4)
-        const bodies = [...(this.state.scenery?.bodiesNear(person.x, person.z, 2) ?? []), ...cave]
+        // trees and rocks, and the cut into the hill at Grut's cave (they keep out of it)
+        const cave = (this.state.cave?.fence ?? []).filter((b) => Math.abs(b.x - person.x) < 4 && Math.abs(b.z - person.z) < 4)
+        const hideout = this.state.hideout?.bodiesNear(person.x, person.z, -Infinity, 3) ?? [] // Kage's hideout from outside
+        const bodies = [...(this.state.scenery?.bodiesNear(person.x, person.z, 2) ?? []), ...cave, ...hideout]
         if(!bodies.length)
             return
         const step = slideAround(fromX, fromZ, person.x, person.z, BODIES.person.radius, bodies)

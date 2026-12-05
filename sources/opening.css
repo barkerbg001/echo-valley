@@ -1,0 +1,361 @@
+/* ------------------------------------------------------------------ the opening screens
+   Your valleys (pick a row, then act from the bar), A new valley (name, land, and a seed under
+   More), the loading bar, and the version on the title. Warm brown panels, cream words, orange go. */
+
+/* --- Your valleys: pick, then act */
+.ui .valleys-search
+{
+    display: block;
+    width: calc(100% - 24px);
+    margin: 6px 12px 0;
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 246, 230, 0.25);
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.28);
+    color: #fff6e6;
+    font: inherit;
+    font-size: 14px;
+    box-sizing: border-box;
+}
+
+.ui .valleys-search[hidden]
+{
+    display: none;
+}
+
+.ui .valleys-search:focus-visible
+{
+    outline: 2px solid #ffd76a;
+}
+
+.ui .valleys-list:focus-visible
+{
+    outline: none;
+}
+
+.ui .valleys-list .valley-row
+{
+    justify-content: flex-start;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.ui .valleys-list .valley-row:hover
+{
+    background: rgba(255, 215, 106, 0.1);
+}
+
+.ui .valleys-list .valley-row.is-picked
+{
+    background: rgba(255, 215, 106, 0.18);
+    box-shadow: inset 0 0 0 2px rgba(255, 215, 106, 0.75);
+}
+
+.ui .valleys-list:focus-visible .valley-row.is-picked
+{
+    box-shadow: inset 0 0 0 2px #ffd76a, 0 0 0 2px rgba(255, 215, 106, 0.35);
+}
+
+.ui .valleys-list .valley-row.is-here .valley-name::after
+{
+    content: ' · here';
+    color: #ffd76a;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ui .valleys-list .type-swatch
+{
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+}
+
+.ui .type-swatch[data-type="valley"] { background: linear-gradient(180deg, #e9eef2 0 18%, #8a9a7a 18% 40%, #6c9a4e 40% 70%, #4f86ad 70%); }
+.ui .type-swatch[data-type="isles"] { background: radial-gradient(circle at 35% 40%, #d8c48e 0 12%, #6fa04e 12% 24%, transparent 25%), radial-gradient(circle at 70% 70%, #d8c48e 0 8%, #6fa04e 8% 16%, transparent 17%), #3f7fb0; }
+.ui .type-swatch[data-type="highlands"] { background: linear-gradient(135deg, #4b6c8c 0 20%, #f2f4f6 20% 35%, #8b8478 35% 60%, #5f8a46 60%); }
+.ui .type-swatch[data-type="meadows"] { background: radial-gradient(circle at 70% 30%, #5f9fcf 0 10%, transparent 11%), linear-gradient(180deg, #9fcf6a, #78b04c); }
+
+.ui .valleys-bar,
+.ui .create-buttons
+{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin: 4px 12px 10px;
+}
+
+.ui .valleys-bar button,
+.ui .create-buttons button
+{
+    min-height: 38px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(255, 246, 230, 0.14);
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+    color: #fff6e6;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ui .valleys-bar button:hover:not(:disabled),
+.ui .valleys-bar button:focus-visible,
+.ui .create-buttons button:hover,
+.ui .create-buttons button:focus-visible
+{
+    filter: brightness(1.18);
+    outline: 2px solid rgba(255, 215, 106, 0.7);
+}
+
+.ui .valleys-bar button:disabled
+{
+    opacity: 0.35;
+    cursor: default;
+}
+
+.ui .valleys-bar .valleys-play,
+.ui .create-buttons .create-go
+{
+    background: linear-gradient(180deg, #f0a052, #c8691f);
+}
+
+.ui .valleys-bar .valleys-new
+{
+    grid-column: 1 / -1;
+}
+
+.ui .valleys-bar .valleys-delete.is-sure,
+.ui .create-buttons .create-go.is-sure
+{
+    background: #c0473a;
+}
+
+.ui .valleys-note
+{
+    font-size: 12px;
+}
+
+/* --- A new valley: name, land, and a seed under More */
+.ui .create-panel
+{
+    width: min(500px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    pointer-events: auto;
+    z-index: 20; /* over the title screen and the valley's buttons alike */
+}
+
+/* the page is opened from the title screen too, which hides everything else in the ui */
+.ui.is-title > .create-panel:not([hidden]),
+.ui.is-title > .create-backdrop:not([hidden])
+{
+    visibility: visible !important;
+}
+
+.ui .create-backdrop
+{
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 12, 10, 0.45);
+    pointer-events: auto;
+    z-index: 19;
+    animation: fade-in 0.2s ease both;
+}
+
+.ui .create-backdrop[hidden]
+{
+    display: none;
+}
+
+.ui .create-field
+{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 16px 10px;
+}
+
+.ui .create-field > span
+{
+    color: #ffd76a;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.ui .create-field input
+{
+    padding: 9px 12px;
+    border: 1px solid rgba(255, 246, 230, 0.3);
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.3);
+    color: #fff6e6;
+    font: inherit;
+    font-size: 16px;
+}
+
+.ui .create-field input:focus-visible
+{
+    outline: 2px solid #ffd76a;
+}
+
+.ui .create-lands
+{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.ui .create-land
+{
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 10px;
+}
+
+.ui .create-land .type-swatch
+{
+    width: 38px;
+    height: 38px;
+}
+
+.ui .create-land .type-words span
+{
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.ui .create-land.is-picked
+{
+    background: rgba(255, 215, 106, 0.2);
+    outline: 2px solid #ffd76a;
+}
+
+.ui .create-more
+{
+    margin: 0 16px 6px;
+}
+
+.ui .create-more summary
+{
+    width: max-content;
+    padding: 4px 2px;
+    color: rgba(255, 246, 230, 0.8);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ui .create-more .create-field
+{
+    margin: 6px 0 4px;
+}
+
+.ui .create-tip
+{
+    margin: 0 0 4px;
+    color: rgba(255, 246, 230, 0.65);
+    font-size: 12px;
+}
+
+.ui .create-clash
+{
+    margin: 4px 16px 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(192, 71, 58, 0.25);
+    font-size: 13px;
+}
+
+.ui .create-clash[hidden]
+{
+    display: none;
+}
+
+.ui .create-buttons
+{
+    grid-template-columns: 2fr 1fr;
+    margin: 10px 16px 0;
+}
+
+.ui .create-buttons button
+{
+    min-height: 44px;
+    font-size: 15px;
+}
+
+/* --- the loading bar */
+.ui .loading
+{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    min-width: 220px;
+    padding: 12px 18px 14px;
+    background: rgba(26, 22, 18, 0.78);
+    color: #fff6e6;
+}
+
+.ui .loading-bar
+{
+    display: block;
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: rgba(255, 246, 230, 0.15);
+    overflow: hidden;
+}
+
+.ui .loading-bar span
+{
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #f0a052, #ffd76a);
+    transition: width 0.25s ease;
+}
+
+/* --- the version, quietly in the bottom right-hand corner of every screen, the title and the game */
+.ui .title-version
+{
+    position: absolute;
+    z-index: 50;
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(2px, env(safe-area-inset-bottom));
+    margin: 0;
+    color: rgba(255, 246, 230, 0.5);
+    font-size: 10px;
+    line-height: 12px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+}
+
+@media (max-width: 640px)
+{
+    .ui .valleys-bar
+    {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .ui .valleys-bar button
+    {
+        min-height: 42px;
+    }
+
+    .ui .create-lands
+    {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+    .ui .loading-bar span { transition: none; }
+}

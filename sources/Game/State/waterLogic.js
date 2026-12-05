@@ -26,7 +26,11 @@ export const DIVE = {
     under: 0.5, // metres below the float line that count as underwater
     dip: 0.14, // metres of sinking per metre a second of speed going in
     dipMost: 1.8, // and at most this
+    sink: 1.3, // metres a second a stone in your hands drags you down
 }
+
+/** Things too heavy to swim with: holding one, you sink. */
+export const HEAVY = new Set(['stone'])
 
 /** A diver's state: { depth (metres below the float line), breath (seconds left), gasping }. */
 export const createDive = () => ({ depth: 0, breath: DIVE.breath, gasping: false })
@@ -36,9 +40,10 @@ export const diveRoom = (ground) => (typeof ground === 'number' ? Math.max(0, (W
 
 /**
  * Advance a dive by `dt`: `down` (crouch held) dives, `up` (jump held) swims up, neither floats up
- * slowly. Out of breath, you float up whatever you hold until you have caught it again.
+ * slowly. `heavy` (a stone in your hands) drags you down to the bottom whatever you do. Out of
+ * breath, you float up whatever you hold until you have caught it again.
  */
-export function stepDive(dive, dt, { down = false, up = false, ground } = {})
+export function stepDive(dive, dt, { down = false, up = false, heavy = false, ground } = {})
 {
     const room = diveRoom(ground)
     if(dive.depth > DIVE.under)
@@ -52,6 +57,8 @@ export function stepDive(dive, dt, { down = false, up = false, ground } = {})
     let speed = -DIVE.drift
     if(dive.gasping)
         speed = -DIVE.up
+    else if(heavy)
+        speed = DIVE.sink // down you go, swimming up or not
     else if(down)
         speed = DIVE.down
     else if(up)

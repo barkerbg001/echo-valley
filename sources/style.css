@@ -99,33 +99,52 @@ body.is-dragging .game canvas
     transform: scale(1.08);
 }
 
-/* the postcard button, beside the menu button */
+/* the postcard button, just right of the hotbar (five 50px slots, 5px apart, in 5px of padding) and
+   made to match it */
 .ui .postcard-button
 {
     position: absolute;
-    right: calc(max(14px, env(safe-area-inset-right)) + 84px);
+    left: calc(50% + 150px);
     bottom: calc(14px + env(safe-area-inset-bottom));
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 60px;
+    height: 60px;
     padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: rgba(18, 22, 26, 0.55);
+    border: 5px solid transparent;
+    border-radius: 14px;
+    background: rgba(32, 26, 21, 0.55) padding-box;
+    box-shadow: inset 0 0 0 2px rgba(255, 246, 230, 0.18);
     backdrop-filter: blur(4px);
-    color: #ffffff;
+    color: #fff6e6;
     cursor: pointer;
     pointer-events: auto;
-    opacity: 0.75;
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.ui .postcard-button svg
+{
+    width: 22px;
+    height: 22px;
+}
+
+/* its key, in the corner like the hotbar slots' numbers */
+.ui .postcard-key
+{
+    position: absolute;
+    top: 2px;
+    left: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.55;
 }
 
 .ui .postcard-button:hover,
 .ui .postcard-button:focus-visible
 {
-    opacity: 1;
-    transform: scale(1.08);
+    color: #ffe08a;
+    transform: translateY(-3px);
+    outline: none;
 }
 
 /* framing a postcard: everything else steps aside, and a cream border shows what will be in it */
@@ -2638,7 +2657,7 @@ html, body
 
 /* ------------------------------------------------------------------ the title screen
    The valley carries on behind, softened; the menu sits on the left in a warm column. */
-.ui.is-title > :not(.title-screen):not(.pause-menu):not(.character-panel):not(.loading)
+.ui.is-title > :not(.title-screen):not(.pause-menu):not(.character-panel):not(.loading):not(.showcase):not(.title-version):not(.credits-panel)
 {
     visibility: hidden;
 }
@@ -2976,10 +2995,37 @@ html, body
     outline: none;
 }
 
+@media (pointer: coarse)
+{
+    /* phones have the postcard in the portrait's sheet, and their thumbs by the hotbar */
+    .ui .postcard-button
+    {
+        display: none;
+    }
+}
+
+@media (max-width: 640px)
+{
+    /* beside the smaller hotbar (five 38px slots, 3px apart, in 3px of padding) */
+    .ui .postcard-button
+    {
+        left: calc(50% + 110px);
+        width: 44px;
+        height: 44px;
+        border-width: 3px;
+        border-radius: 12px;
+    }
+
+    .ui .postcard-button svg
+    {
+        width: 18px;
+        height: 18px;
+    }
+}
+
 @media (pointer: coarse), (max-width: 640px)
 {
     .ui .menu-button,
-    .ui .postcard-button,
     .ui .help-button
     {
         display: none;
@@ -3674,4 +3720,597 @@ body.is-underwater .ui .underwater-tint
         flex: 1;
         padding: 9px 8px;
     }
+}
+
+.ui .pause-tabs.is-four
+{
+    grid-template-columns: repeat(4, 1fr);
+}
+
+/* the valley map: paper where you have not been, the land where you have */
+.ui .valley-map
+{
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 12px;
+    background: #e9ddbe;
+    box-shadow: inset 0 0 0 2px rgba(255, 215, 106, 0.22);
+}
+
+/* choosing the kind of land for a new valley */
+.ui .types-list
+{
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ui .type-choice
+{
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui .type-choice:hover,
+.ui .type-choice:focus-visible
+{
+    background: rgba(255, 215, 106, 0.18);
+    outline: 2px solid rgba(255, 215, 106, 0.6);
+}
+
+.ui .type-swatch
+{
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+.ui .type-choice[data-type="valley"] .type-swatch { background: linear-gradient(180deg, #e9eef2 0 18%, #8a9a7a 18% 40%, #6c9a4e 40% 70%, #4f86ad 70%); }
+.ui .type-choice[data-type="isles"] .type-swatch { background: radial-gradient(circle at 35% 40%, #d8c48e 0 12%, #6fa04e 12% 24%, transparent 25%), radial-gradient(circle at 70% 70%, #d8c48e 0 8%, #6fa04e 8% 16%, transparent 17%), #3f7fb0; }
+.ui .type-choice[data-type="highlands"] .type-swatch { background: linear-gradient(135deg, #4b6c8c 0 20%, #f2f4f6 20% 35%, #8b8478 35% 60%, #5f8a46 60%); }
+.ui .type-choice[data-type="meadows"] .type-swatch { background: radial-gradient(circle at 70% 30%, #5f9fcf 0 10%, transparent 11%), linear-gradient(180deg, #9fcf6a, #78b04c); }
+
+.ui .type-words
+{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ui .type-words span
+{
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 13px;
+}
+
+/* the model showcase: the model on its patch of grass, with the list down the right */
+.ui .showcase
+{
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 12px;
+    background: rgba(14, 18, 22, 0.55);
+    pointer-events: auto;
+    z-index: 30; /* over the pause menu it is opened from */
+}
+
+.ui .showcase[hidden]
+{
+    display: none;
+}
+
+.ui .showcase-card
+{
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(1280px, 100%);
+    height: min(880px, calc(100vh - 24px));
+    height: min(880px, calc(100dvh - 24px));
+    padding: 18px 18px 16px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(40, 36, 30, 0.97), rgba(24, 26, 28, 0.97));
+    box-shadow: inset 0 0 0 2px rgba(255, 215, 106, 0.22), 0 18px 50px rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+}
+
+.ui .showcase-body
+{
+    display: grid;
+    grid-template-columns: 1fr 220px;
+    gap: 14px;
+    min-height: 0;
+    flex: 1;
+}
+
+.ui .showcase-list
+{
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0 6px 0 0;
+    overflow-y: auto;
+    list-style: none;
+    order: 2; /* on the right, after the model */
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 215, 106, 0.35) transparent;
+}
+
+.ui .showcase-list::-webkit-scrollbar
+{
+    width: 6px;
+}
+
+.ui .showcase-list::-webkit-scrollbar-thumb
+{
+    border-radius: 3px;
+    background: rgba(255, 215, 106, 0.35);
+}
+
+.ui .showcase-list::-webkit-scrollbar-track
+{
+    background: transparent;
+}
+
+.ui .showcase-group
+{
+    margin: 8px 0 2px;
+    color: #ffd76a;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.ui .showcase-pick
+{
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.85);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui .showcase-pick:hover,
+.ui .showcase-pick:focus-visible
+{
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.ui .showcase-count
+{
+    margin-left: 8px;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.ui .showcase-pick.is-unknown
+{
+    color: rgba(255, 255, 255, 0.4);
+    letter-spacing: 0.12em;
+}
+
+.ui .showcase-pick[aria-current="true"]
+{
+    background: rgba(255, 215, 106, 0.22);
+    color: #ffd76a;
+    font-weight: 700;
+}
+
+.ui .showcase-view
+{
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    position: relative;
+}
+
+.ui .showcase-stage
+{
+    flex: 1;
+    min-height: 200px;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 35%, #cfe7f5, #8fb8d6 70%);
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+}
+
+.ui .showcase-stage canvas
+{
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.ui .showcase-stage.is-loading
+{
+    opacity: 0.6;
+}
+
+.ui .showcase-tools
+{
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    gap: 6px;
+}
+
+.ui .showcase-tools button,
+.ui .showcase-moves button
+{
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: rgba(20, 22, 26, 0.65);
+    color: #ffffff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ui .showcase-tools button[aria-pressed="true"],
+.ui .showcase-moves button[aria-pressed="true"]
+{
+    background: #ffd76a;
+    color: #2a2418;
+}
+
+.ui .showcase-name
+{
+    margin: 2px 0 0;
+    font-size: 20px;
+}
+
+.ui .showcase-about
+{
+    margin: 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 14px;
+}
+
+.ui .showcase-moves
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 13px;
+}
+
+@media (max-width: 640px)
+{
+    /* narrow: the model on top, the list below it in two columns */
+    .ui .showcase-body
+    {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr minmax(120px, 30%);
+    }
+
+    .ui .showcase-list
+    {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        align-content: start;
+    }
+
+    /* the stage gives way first, so the name and moves never spill onto the list */
+    .ui .showcase-stage
+    {
+        min-height: 100px;
+    }
+
+    .ui .showcase-view
+    {
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+
+    .ui .showcase-group
+    {
+        grid-column: 1 / -1;
+    }
+    /* a bottom sheet: up from the bottom edge, with a handle to drag it down and away */
+    .ui .showcase
+    {
+        align-items: end;
+        padding: 0;
+    }
+
+    .ui .showcase-card
+    {
+        width: 100%;
+        height: 92vh;
+        height: 92dvh;
+        padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
+        border-radius: 20px 20px 0 0;
+        animation: showcase-sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+
+    .ui .showcase-card.is-dragging
+    {
+        transition: none;
+    }
+
+    .ui .showcase-card.is-settling
+    {
+        transition: transform 0.2s ease-out;
+    }
+
+    .ui .showcase-card > .showcase-handle
+    {
+        display: block;
+    }
+
+    .ui .showcase-handle,
+    .ui .showcase-card > .panel-head
+    {
+        touch-action: none;
+        cursor: grab;
+    }
+}
+
+.ui .showcase-handle
+{
+    display: none;
+    align-self: center;
+    width: 44px;
+    height: 5px;
+    margin: 0 0 2px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.3);
+    flex: none;
+}
+
+@keyframes showcase-sheet-up
+{
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce)
+{
+    .ui .showcase-card
+    {
+        animation: none;
+    }
+}
+
+/* ---------------------------------------------------------------- the Dev room (devRoom.js) */
+.ui .dev-room
+{
+    position: absolute;
+    z-index: 40;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: min(330px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: 0 12px 12px;
+    border-radius: 14px;
+    background: rgba(26, 22, 18, 0.94);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+    color: #fff6e6;
+    font-size: 12px;
+    pointer-events: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 224, 138, 0.5) transparent;
+}
+
+.ui .dev-room[hidden]
+{
+    display: none;
+}
+
+.ui .dev-head
+{
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 -12px;
+    padding: 10px 12px 8px;
+    background: rgba(26, 22, 18, 0.98);
+    font-size: 14px;
+}
+
+.ui .dev-head .dev-key
+{
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 246, 230, 0.14);
+    font-size: 10px;
+}
+
+.ui .dev-head .close
+{
+    margin-left: auto;
+}
+
+.ui .dev-room section
+{
+    padding: 8px 0;
+    border-top: 1px solid rgba(255, 246, 230, 0.1);
+}
+
+.ui .dev-room h3
+{
+    margin: 0 0 6px;
+    color: #ffe08a;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.ui .dev-room p
+{
+    margin: 2px 0;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+}
+
+.ui .dev-row
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 5px;
+}
+
+.ui .dev-room button,
+.ui .dev-room select
+{
+    padding: 5px 8px;
+    border: 1px solid rgba(255, 246, 230, 0.2);
+    border-radius: 7px;
+    background: rgba(255, 246, 230, 0.08);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ui .dev-room button:hover,
+.ui .dev-room button:focus-visible
+{
+    border-color: #ffe08a;
+    outline: none;
+}
+
+.ui .dev-room button[aria-pressed="true"]
+{
+    border-color: #ffe08a;
+    background: rgba(255, 224, 138, 0.2);
+}
+
+.ui .dev-room select option
+{
+    background: #2a231c;
+}
+
+.ui .dev-room label
+{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.ui .dev-room .dev-wide
+{
+    display: flex;
+    width: 100%;
+    margin-bottom: 5px;
+}
+
+.ui .dev-room label.dev-wide input
+{
+    flex: 1;
+    accent-color: #ffb347;
+}
+
+.ui .dev-room .dev-danger
+{
+    justify-content: center;
+    border-color: rgba(255, 120, 100, 0.5);
+    color: #ffb3a5;
+}
+
+/* ---------------------------------------------------------------- the Animation room's bar (showcase.js) */
+.ui .showcase-room
+{
+    display: grid;
+    gap: 6px;
+    margin: 6px 0;
+    padding: 8px;
+    border-radius: 10px;
+    background: rgba(255, 246, 230, 0.06);
+    font-size: 12px;
+}
+
+.ui .showcase-room[hidden]
+{
+    display: none;
+}
+
+.ui .showcase-room .room-row
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ui .showcase-room button,
+.ui .showcase-room select
+{
+    min-width: 30px;
+    padding: 4px 8px;
+    border: 1px solid rgba(255, 246, 230, 0.2);
+    border-radius: 7px;
+    background: rgba(255, 246, 230, 0.08);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ui .showcase-room button[aria-pressed="true"]
+{
+    border-color: #ffe08a;
+    background: rgba(255, 224, 138, 0.2);
+}
+
+.ui .showcase-room .room-time
+{
+    flex: 1;
+    min-width: 120px;
+    accent-color: #ffb347;
+}
+
+.ui .showcase-room .room-clock
+{
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+.ui .showcase-room .room-views
+{
+    display: inline-flex;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.ui .showcase.is-dev .showcase-moves button
+{
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
 }

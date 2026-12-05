@@ -63,6 +63,33 @@ export default class Renderer
         }
     }
 
+    /**
+     * Compile every shader the valley will need now, behind the loading veil, rather than on first
+     * sight (each new shader stalls a frame for a tenth of a second or more, so the first minute of
+     * play used to stutter as the dojo, ducks, Bigfoot and the rest came into view). `templates` are
+     * models not in the scene yet (pooled creatures cloned later): they are added for a moment, hidden.
+     * Compiling again later is cheap: shaders already made are kept.
+     */
+    warmUp(templates = [])
+    {
+        const holder = new THREE.Group()
+        holder.visible = false // compile() walks hidden things too; render() never draws them
+        const loose = templates.filter((template) => template && !template.parent)
+        for(const template of loose)
+            holder.add(template)
+        this.scene.add(holder)
+        try
+        {
+            this.instance.compile(this.scene, this.camera.instance)
+        }
+        finally
+        {
+            this.scene.remove(holder)
+            for(const template of loose)
+                holder.remove(template)
+        }
+    }
+
     resize()
     {
         // Instance

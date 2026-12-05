@@ -35,7 +35,7 @@ describe('your valleys', () =>
     it('copes with odd saved data', () =>
     {
         const odd = { 'echo-valley:favours:x': 'not json', [NAMES_KEY]: '[1,2]', [PLAYED_KEY]: 'nope' }
-        expect(valleyList(Object.keys(odd), (k) => odd[k] ?? null)).toEqual([{ seed: 'x', name: 'x', named: false, home: 0, total: 17, played: 0 }])
+        expect(valleyList(Object.keys(odd), (k) => odd[k] ?? null)).toEqual([{ seed: 'x', name: 'x', named: false, type: 'valley', typeName: 'Valley', home: 0, total: 17, played: 0 }])
     })
 
     it('forgets only that valley’s own saves', () =>

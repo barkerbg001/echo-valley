@@ -6,7 +6,7 @@ import { SHOTS } from '../sources/Audio/mix.js'
 
 describe('synthesised one-shots', () =>
 {
-    for(const name of ['splash', 'whoosh', 'knock', 'bubble', 'plop'])
+    for(const name of ['splash', 'whoosh', 'knock', 'bubble', 'plop', 'quack', 'peep', 'moo'])
         it(`${name} is a short, clean one-shot`, () =>
         {
             expect(SHOTS).toContain(name)

@@ -5,6 +5,9 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#222222" />
         <title>Echo Valley</title>
+        <!-- styles from the start, so nothing shows unstyled while the game's scripts load -->
+        <link rel="stylesheet" href="/sources/style.css">
+        <link rel="stylesheet" href="/sources/opening.css">
         <meta name="description" content="A cosy exploration game in your browser: help the friends scattered across a valley, bring them home to your campfire and end the night with a festival. Free and open source.">
         <meta property="og:type" content="website">
         <meta property="og:title" content="Echo Valley">
@@ -61,7 +64,7 @@
                     <input class="share-link" type="text" readonly aria-label="Link to this valley" />
                     <p class="share-status"></p>
                 </div>
-                <div class="loading" data-testid="loading">Growing the valley…</div>
+                <div class="loading" data-testid="loading" role="progressbar" aria-label="Growing the valley" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="loading-words">Waking the valley…</span><span class="loading-bar" aria-hidden="true"><span></span></span></div>
                 <div class="character-panel" role="dialog" aria-label="Choose a character" data-testid="character-panel" hidden>
                     <div class="panel-head">
                         <h2>Choose a character</h2>
@@ -120,14 +123,23 @@
                         </div>
                         <p class="title-foot" aria-live="polite"></p>
                     </div>
+                    <p class="title-version"></p>
                     <div class="valleys-backdrop" aria-hidden="true" hidden></div>
                     <div class="credits-panel valleys-panel" role="dialog" aria-label="Your valleys" hidden>
                         <div class="panel-head">
                             <h2>Your valleys</h2>
                             <button class="close" type="button" aria-label="Close">✕</button>
                         </div>
-                        <ul class="valleys-list"></ul>
-                        <p class="pause-note">Every valley you have played in this browser. Export them all from Options to keep them safe.</p>
+                        <input class="valleys-search" type="search" placeholder="Find a valley" aria-label="Find a valley" hidden />
+                        <ul class="valleys-list" role="listbox" aria-label="Your valleys" tabindex="0"></ul>
+                        <div class="valleys-bar">
+                            <button class="valleys-play" type="button">Play</button>
+                            <button class="valleys-rename" type="button">Rename</button>
+                            <button class="valleys-again" type="button" title="Grow this valley's land afresh, from its seed">Again</button>
+                            <button class="valleys-delete" type="button">Delete</button>
+                            <button class="valleys-new" type="button">A new valley</button>
+                        </div>
+                        <p class="pause-note valleys-note">Pick a valley, then choose what to do. Export them all from Options to keep them safe.</p>
                     </div>
                     <div class="credits-panel" role="dialog" aria-label="Credits" hidden>
                         <div class="panel-head">
@@ -145,6 +157,34 @@
                         <p class="pause-note">Full details are in docs/ASSET_CREDITS.md.</p>
                     </div>
                 </div>
+                <div class="create-backdrop" aria-hidden="true" hidden></div>
+                <form class="credits-panel create-panel" role="dialog" aria-label="A new valley" data-testid="create-panel" hidden>
+                    <div class="panel-head">
+                        <h2>A new valley</h2>
+                        <button class="close" type="button" aria-label="Close">✕</button>
+                    </div>
+                    <label class="create-field">
+                        <span>Name</span>
+                        <input class="create-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+                    </label>
+                    <div class="create-field">
+                        <span>Land</span>
+                        <div class="create-lands" role="radiogroup" aria-label="Land" data-testid="types-list"></div>
+                    </div>
+                    <details class="create-more">
+                        <summary>More</summary>
+                        <label class="create-field">
+                            <span>Seed</span>
+                            <input class="create-seed" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Leave blank for a surprise" />
+                        </label>
+                        <p class="create-tip">The same seed and land always grow the same valley, so a friend can grow yours too.</p>
+                    </details>
+                    <p class="create-clash" aria-live="polite" hidden></p>
+                    <div class="create-buttons">
+                        <button class="create-go" type="submit">Create</button>
+                        <button class="create-cancel" type="button">Cancel</button>
+                    </div>
+                </form>
                 <div class="finale-card" role="dialog" aria-label="The festival" data-testid="finale-card" hidden>
                     <div class="panel-head">
                         <h2>The valley's story is done</h2>
@@ -167,6 +207,28 @@
                     <ul class="stone-list"></ul>
                 </div>
                 <div class="chat-bubble" data-testid="chat-bubble" aria-live="polite" hidden><span class="chat-head"><span class="face chat-face" aria-hidden="true"></span><strong class="chat-who"></strong></span><span class="chat-text"></span></div>
+                <div class="showcase" role="dialog" aria-label="Model showcase" data-testid="showcase" hidden>
+                    <div class="showcase-card">
+                        <div class="showcase-handle" aria-hidden="true"></div>
+                        <div class="panel-head">
+                            <h2>Model showcase <span class="showcase-count" aria-live="polite"></span></h2>
+                            <button class="close" type="button" aria-label="Close">✕</button>
+                        </div>
+                        <div class="showcase-body">
+                            <ul class="showcase-list" aria-label="Models"></ul>
+                            <div class="showcase-view">
+                                <div class="showcase-stage" aria-label="Drag to turn, scroll or pinch to zoom"></div>
+                                <div class="showcase-tools">
+                                    <button class="showcase-turn" type="button" aria-pressed="true">Turntable</button>
+                                    <button class="showcase-reset" type="button">Reset view</button>
+                                </div>
+                                <h3 class="showcase-name"></h3>
+                                <p class="showcase-about"></p>
+                                <div class="showcase-moves" role="group" aria-label="Animations"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <div class="toasts" aria-live="polite" data-testid="toasts"></div>
                 <div class="voice-card" role="status" aria-live="polite" data-testid="voice-card" hidden>
                     <span class="voice-chapter"></span>
@@ -190,7 +252,7 @@
                     <span class="step" data-step="zoom"><span class="key">+</span><span class="key">-</span> zoom</span>
                     <span class="step" data-step="more">Every control: <span class="key wide">Esc</span> then Controls</span>
                 </div>
-                <button class="postcard-button" type="button" data-testid="postcard" aria-label="Send a postcard (O)" title="Send a postcard (O)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+                <button class="postcard-button" type="button" data-testid="postcard" aria-label="Send a postcard (O)" title="Send a postcard (O)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="postcard-key" aria-hidden="true">O</span></button>
                 <div class="postcard-frame" role="dialog" aria-label="Frame a postcard" data-testid="postcard-frame" hidden>
                     <div class="postcard-window"><span class="postcard-stamp">Echo Valley</span></div>
                     <form class="postcard-bar" autocomplete="off">
@@ -242,14 +304,19 @@
                         </section>
                         <section class="pause-page" data-page="voices" hidden>
                             <h2>Journal</h2>
-                            <div class="pause-tabs" role="tablist">
+                            <div class="pause-tabs is-four" role="tablist">
                                 <button type="button" role="tab" data-tab="friends" aria-selected="true" data-testid="journal-friends">Friends</button>
+                                <button type="button" role="tab" data-tab="map" aria-selected="false" data-testid="journal-map">Map</button>
                                 <button type="button" role="tab" data-tab="corners" aria-selected="false">Corners</button>
                                 <button type="button" role="tab" data-tab="voices" aria-selected="false">Voices</button>
                             </div>
                             <div class="pause-tab" data-tab="friends" role="tabpanel">
                                 <p class="pause-where friends-where"></p>
                                 <ul class="friends-list" data-testid="friends-list"></ul>
+                            </div>
+                            <div class="pause-tab" data-tab="map" role="tabpanel" hidden>
+                                <p class="pause-where map-where"></p>
+                                <canvas class="valley-map" width="640" height="640" data-testid="valley-map" aria-label="Map of the valley you have explored"></canvas>
                             </div>
                             <div class="pause-tab" data-tab="corners" role="tabpanel" hidden>
                                 <p class="pause-where corners-where"></p>
@@ -263,6 +330,9 @@
                         </section>
                         <section class="pause-page" data-page="options" hidden>
                             <h2>Options</h2>
+                            <button class="bar showcase-open" type="button" data-testid="showcase-open">Model showcase</button>
+                            <button class="bar credits-open" type="button" data-testid="credits-open">Credits</button>
+                            <button class="bar devroom-open" type="button" data-testid="devroom-open" hidden>Dev room</button>
                             <div class="pause-tabs" role="tablist">
                                 <button type="button" role="tab" data-tab="sound" aria-selected="true">Sound</button>
                                 <button type="button" role="tab" data-tab="camera" aria-selected="false">Camera</button>
@@ -297,7 +367,7 @@
                                     <button class="bar seed-copy" type="button">Copy seed</button>
                                     <button class="bar seed-share" type="button" data-testid="share">Share link</button>
                                 </div>
-                                <button class="bar seed-random" type="button">A random valley</button>
+                                <button class="bar seed-random" type="button">A new valley</button>
                                 <p class="pause-note save-note">Your progress saves by itself, in this browser. Clearing the browser’s site data, or a private window, loses it: export a copy to keep it safe or move it to another browser.</p>
                                 <div class="pause-grid">
                                     <button class="bar saves-export" type="button" data-testid="saves-export">Export saves</button>
@@ -326,6 +396,7 @@
                         <dt><span class="key">E</span></dt><dd>Talk</dd>
                         <dt><span class="key">G</span></dt><dd>Change character</dd>
                         <dt><span class="key">N</span></dt><dd>Next weather</dd>
+                        <dt><span class="key">J</span></dt><dd>Map of the valley: it fills in as you explore</dd>
                         <dt><span class="key">M</span></dt><dd>Mute</dd>
                         <dt><span class="key">Q</span></dt><dd>Set down what you hold (walk over found things to pick them up; with empty hands, Q picks up one set down)</dd>
                         <dt><span class="key">R</span></dt><dd>Throw a mushroom you are carrying</dd>

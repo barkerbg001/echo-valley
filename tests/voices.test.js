@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { campFor, terrainSampler } from '../sources/Game/State/campLogic.js'
 import { residentsFor } from '../sources/Game/State/favoursLogic.js'
 import { lookoutsFor } from '../sources/Game/State/lookoutsLogic.js'
-import { caveFor } from '../sources/Game/State/caveLogic.js'
+import { caveFor, cellAt } from '../sources/Game/State/caveLogic.js'
 import { CHAPTERS, ALL, TOTAL, PER_VALLEY, WILD, voice, voicesFor, voicePlaces, journal, stillWaiting } from '../sources/Game/State/voicesLogic.js'
 
 const seeds = ['p', 'echo', 'moss-run', ...Array.from({ length: 12 }, (_, i) => `voices-${i}`)]
@@ -63,7 +63,7 @@ describe('where they wait', () =>
 
             const den = places.filter((p) => p.where === 'cave')
             expect(den).toHaveLength(1)
-            expect(Math.hypot(den[0].x - cave.x, den[0].z - cave.z)).toBeLessThan(1.5)
+            expect(cellAt(cave, den[0].x, den[0].z, den[0].y - 1.5)?.kind).toBe('den') // in Grut's den, deep in the mountain
 
             const high = places.filter((p) => p.where === 'lookout')
             expect(high).toHaveLength(lookouts.length)

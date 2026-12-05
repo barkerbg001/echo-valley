@@ -295,6 +295,63 @@ function plop() {
   return normalise(out, 0.6);
 }
 
+/** A duck's quack: a short, nasal "wak", a buzzy note through a narrow band, falling a little. */
+function quack() {
+  const sr = 22050;
+  const dur = 0.28;
+  const s = { low: 0, band: 0, high: 0 };
+  const out = new Float32Array(Math.round(sr * dur));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    const pitch = 420 - 120 * (t / dur);
+    phase += pitch / sr;
+    const saw = (phase % 1) * 2 - 1;
+    svf(s, saw, 1250 - 300 * (t / dur), 0.18, sr);
+    const env = Math.min(1, t / 0.012) * (t < 0.16 ? 1 : Math.exp(-(t - 0.16) / 0.03));
+    out[i] = (s.band * 0.8 + saw * 0.1) * env;
+  }
+  return normalise(out, 0.55);
+}
+
+/** A duckling's peep: two thin, high "pee-ip"s, each sliding up and then down. */
+function peep() {
+  const sr = 22050;
+  const dur = 0.24;
+  const out = new Float32Array(Math.round(sr * dur));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    const at = t < 0.12 ? t : t - 0.12; // the second peep starts at 0.12 s
+    const u = at / 0.1;
+    const pitch = 2900 + 900 * Math.sin(Math.PI * Math.min(1, u * 1.6)) - 700 * Math.min(1, u) + (t < 0.12 ? 0 : 200);
+    phase += TAU * pitch / sr;
+    const env = u > 1 ? 0 : Math.min(1, at / 0.008) * (u < 0.7 ? 1 : Math.exp(-(at - 0.07) / 0.012));
+    out[i] = (Math.sin(phase) + Math.sin(phase * 2) * 0.15) * env * (t < 0.12 ? 1 : 0.85);
+  }
+  return normalise(out, 0.4);
+}
+
+/** A cow's moo: a low buzzy note that swells and opens from "mm" to "oo", rising then sagging. */
+function moo() {
+  const sr = 22050;
+  const dur = 1.15;
+  const s = { low: 0, band: 0, high: 0 };
+  const out = new Float32Array(Math.round(sr * dur));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / sr;
+    const u = t / dur;
+    const pitch = 105 + 40 * Math.sin(Math.PI * Math.min(1, u * 1.4)) - 15 * u + Math.sin(t * 34) * 2;
+    phase += pitch / sr;
+    const saw = (phase % 1) * 2 - 1;
+    svf(s, saw, 280 + 520 * Math.sin(Math.PI * Math.min(1, u * 1.2)), 0.3, sr);
+    const env = Math.min(1, t / 0.12) * (u < 0.75 ? 1 : Math.exp(-(u - 0.75) / 0.08));
+    out[i] = (s.low * 0.7 + s.band * 0.5) * env;
+  }
+  return normalise(out, 0.6);
+}
+
 const NOTE = (n) => 440 * 2 ** ((n - 69) / 12); // MIDI note number → Hz
 
 /** Background music: sixteen bars of slow pads with a sparse plucked melody; everything wraps round the end, so it loops. */
@@ -443,7 +500,7 @@ function festival() {
 const MONO = {
   wind: [wind, 22050, true], surf: [surf, 22050, true], rain: [rain, 32000, true], forest: [forest, 32000, true], town: [town, 22050, true], car: [car, 22050, true],
   descend: [descend, 22050, false], thunder: [thunder, 22050, false],
-  splash: [splash, 22050, false], whoosh: [whoosh, 22050, false], knock: [knock, 22050, false], bubble: [bubble, 22050, false], plop: [plop, 22050, false],
+  splash: [splash, 22050, false], whoosh: [whoosh, 22050, false], knock: [knock, 22050, false], bubble: [bubble, 22050, false], plop: [plop, 22050, false], quack: [quack, 22050, false], peep: [peep, 22050, false], moo: [moo, 22050, false],
 };
 
 export const SYNTH_CLIPS = [...Object.keys(MONO), 'music', 'festival'];

@@ -171,6 +171,7 @@ export default class Scenery
         }
         for(const mesh of Object.values(this.parts))
         {
+            mesh.visible = mesh.count > 0 // an empty part would still cost a draw call
             mesh.instanceMatrix.needsUpdate = true
             if(mesh.instanceColor)
                 mesh.instanceColor.needsUpdate = true

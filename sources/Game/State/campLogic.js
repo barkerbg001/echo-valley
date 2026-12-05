@@ -4,6 +4,7 @@ import seedrandom from 'seedrandom'
 import SimplexNoise from '../Workers/SimplexNoise.js'
 import { rng } from './wildlifeLogic.js'
 import { hash } from './weatherTimeline.js'
+import { terrainOf } from './valleyTypes.js'
 
 export const START = { x: 10, z: 1 } // where the original game put the player
 export const SPAWN_DISTANCE = 7 // metres from the fire to where the player starts
@@ -21,8 +22,6 @@ export const TENT_RADIUS = 1.1
 export const TENT_HEIGHT = 1.5
 export const TENT_RINGS = [[10, 18], [13, 22]] // [radius, places] for tents, the inner ring first
 
-// The same settings as State/Terrains.js sends to the terrain worker, at full precision.
-const TERRAIN = { lacunarity: 2.05, persistence: 0.45, iterations: 6, baseFrequency: 0.003, baseAmplitude: 180, power: 2, elevationOffset: 1 }
 
 /**
  * The terrain's height anywhere, worked out the same way as the terrain worker
@@ -30,6 +29,8 @@ const TERRAIN = { lacunarity: 2.05, persistence: 0.45, iterations: 6, baseFreque
  */
 export function terrainSampler(gameSeed)
 {
+    // the same settings as State/Terrains.js sends to the terrain worker (by valley type), at full precision
+    const TERRAIN = terrainOf(gameSeed)
     const seed = `${gameSeed}b`
     const random = new seedrandom(seed)
     const offsets = []
@@ -87,7 +88,7 @@ export function campFor(gameSeed, elevation = terrainSampler(gameSeed))
 {
     const random = rng(hash(`${gameSeed}`, 41))
     let best = null
-    for(let ring = 0; ring <= 40; ring++)
+    for(let ring = 0; ring <= 60; ring++) // out to 1.5 km: an island valley may need to look a way for a flat shore
     {
         const radius = ring * 25
         const turn = random() * Math.PI * 2

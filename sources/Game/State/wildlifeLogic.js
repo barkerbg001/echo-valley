@@ -64,7 +64,7 @@ export function herdInCell(seed, cx, cz)
 /**
  * A dry home for a herd: its own home if that is land, else the nearest dry spot on a fixed ring of
  * candidates around it (so the choice is the same every time). Null while the ground is not loaded
- * or when the whole neighbourhood is water. Birds are happy anywhere.
+ * or when the whole neighbourhood is water. (Birds too: they fly over lakes but settle on land.)
  */
 export function dryHome(spec, elevation)
 {
@@ -77,7 +77,7 @@ export function dryHome(spec, elevation)
         const ground = elevation(spec.homeX + dx, spec.homeZ + dz)
         if(typeof ground !== 'number')
             return dx === 0 && dz === 0 ? null : undefined // not loaded: decide later
-        if(spec.species === 'bird' || ground > MIN_ELEVATION + 0.5)
+        if(ground > MIN_ELEVATION + 0.5)
             return { ...spec, homeX: spec.homeX + dx, homeZ: spec.homeZ + dz }
     }
     return false
@@ -153,7 +153,8 @@ export function stepHerd(herd, dt, player, elevation)
     }
     if(herd.mode === 'flee')
     {
-        if(distance > spec.safe * calm && herd.panic <= 0)
+        // a flock over a lake flies on until it is over land: birds never settle on the water
+        if(distance > spec.safe * calm && herd.panic <= 0 && !(herd.species === 'bird' && overWater(herd, elevation)))
         {
             // safe: settle and graze here; later wandering drifts back toward home
             herd.mode = 'graze'
@@ -216,6 +217,13 @@ export function stepHerd(herd, dt, player, elevation)
     return herd
 }
 
+/** True when the ground under a herd is lake (or not loaded yet), so it cannot settle there. */
+export function overWater(herd, elevation)
+{
+    const ground = elevation(herd.x, herd.z)
+    return !(typeof ground === 'number' && ground > MIN_ELEVATION)
+}
+
 /** Step forward along the heading unless that ground is water or not loaded. */
 function moveIfLand(herd, step, elevation)
 {
@@ -237,4 +245,23 @@ export function memberOffset(herd, m)
     const angle = m * 2.4
     const radius = (2 + (m % 3) * 1.6) * (herd.species === 'rabbit' ? 0.9 : herd.species === 'goat' ? 1.3 : 1.6)
     return { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius }
+}
+
+/**
+ * Where member `m` of a herd stands, kept out of the water: the herd itself stays on land, but its
+ * members spread round it, so near a shore one might be over a lake. Such a member steps in towards
+ * the herd until it is on dry ground. Returns { x, z } in the world. (Birds in the air don't mind.)
+ */
+export function memberSpot(herd, m, elevation, dry = 0.3)
+{
+    const offset = memberOffset(herd, m)
+    for(const share of [1, 0.75, 0.5, 0.25])
+    {
+        const x = herd.x + offset.x * share
+        const z = herd.z + offset.z * share
+        const h = elevation(x, z)
+        if(typeof h !== 'number' || h > dry)
+            return { x, z }
+    }
+    return { x: herd.x, z: herd.z }
 }

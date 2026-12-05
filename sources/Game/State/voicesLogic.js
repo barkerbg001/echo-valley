@@ -128,8 +128,13 @@ export function voicePlaces(seed, camp, elevation, { cave = null, lookouts = [],
     const spots = []
     if(cave)
     {
-        // over the rug, a step back from the middle of the den
-        spots.push({ x: cave.x - Math.sin(cave.facing) * 0.6, z: cave.z - Math.cos(cave.facing) * 0.6, y: cave.y + LIFT, where: 'cave' })
+        // in the middle of Grut's den, over the rug
+        const den = cave.cells?.find((c) => c.kind === 'den')
+        const rug = den && cave.props?.find((p) => p.cell === den.id && p.what === 'rug')
+        if(rug)
+            spots.push({ x: rug.x, z: rug.z, y: den.floor + LIFT, where: 'cave' })
+        else
+            spots.push({ x: cave.x, z: cave.z, y: cave.y + LIFT, where: 'cave' })
     }
     for(const lookout of lookouts)
     {
@@ -140,7 +145,7 @@ export function voicePlaces(seed, camp, elevation, { cave = null, lookouts = [],
     const blocked = [
         { x: camp.x, z: camp.z, gap: 40 },
         ...avoid,
-        ...(cave ? [{ x: cave.x, z: cave.z, gap: 14 }] : []),
+        ...(cave ? [{ x: cave.x, z: cave.z, gap: 14 }, ...(cave.middle ? [{ ...cave.middle, gap: 20 }] : [])] : []),
         ...lookouts.flatMap((l) => [{ ...l.foot, gap: 8 }, { x: l.isle.x, z: l.isle.z, gap: 10 }]),
     ]
     // the rest out in the valley (usually 3: more if there is no cave or fewer lookouts)

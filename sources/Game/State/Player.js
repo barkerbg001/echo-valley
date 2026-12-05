@@ -1,4 +1,4 @@
-import { WATER, waterMode, floorFor, waterSpeeds, createDive, stepDive, dipFor, DIVE } from './waterLogic.js'
+import { WATER, waterMode, floorFor, waterSpeeds, createDive, stepDive, dipFor, DIVE, HEAVY } from './waterLogic.js'
 import { vec3 } from 'gl-matrix'
 import EventsEmitter from 'events'
 
@@ -119,12 +119,23 @@ export default class Player {
         for (const body of this.state.camp.solid)
             if (near(body.x, body.z, 5))
                 out.push(body);
+        for (const body of this.state.bigfoot?.solid ?? []) // Bigfoot, if he's about
+            if (near(body.x, body.z, 4))
+                out.push(body);
         for (const body of this.state.builds?.solid ?? []) // benches, fences and lamps the player built
             if (near(body.x, body.z, 4))
                 out.push(body);
-        for (const body of this.state.cave?.bodies ?? []) // the walls of Grut's cave
-            if (near(body.x, body.z, 3))
-                out.push(body);
+        if (!this.state.cave?.at) // the sides of the cut into the hill before Grut's cave (inside, its own walls hold you)
+            for (const body of this.state.cave?.bodies ?? [])
+                if (near(body.x, body.z, 3))
+                    out.push(body);
+        const dojo = this.state.dojo;
+        if (dojo && near(dojo.x, dojo.z, 30)) // the karate cow's dojo: its walls, posts and props
+            for (const body of dojo.bodies)
+                if (near(body.x, body.z, 2))
+                    out.push(body);
+        for (const body of this.state.hideout?.bodiesNear(px, pz, this.position.current[1]) ?? []) // Kage's hideout, at your level
+            out.push(body);
         for (const body of this.state.scenery?.bodiesNear(px, pz) ?? []) // tree trunks, rocks, standing stones
             out.push(body);
         for (const person of this.state.wanderers?.people.values() ?? [])
@@ -156,6 +167,8 @@ export default class Player {
         position[0] = result.x;
         position[2] = result.z;
         this.bumped = result.hit?.who ?? null;
+        // Grut's cave: through its open sides, stopped by its walls
+        this.state.cave?.walk(this.position.previous, position);
         // the lookouts' floating stones and islands are solid from the side and from below
         const lookouts = this.state.lookouts;
         if (lookouts) {
@@ -187,15 +200,18 @@ export default class Player {
         const here = this.state.chunks.getElevationForPosition(this.position.current[0], this.position.current[2]);
         const context = this.context(here);
         const pace = speeds(this.character, context);
-        const boost = this.state.collectibles?.effects.speed ?? 1; // swift boots
+        const boost = (this.state.collectibles?.effects.speed ?? 1) * (this.devSpeed ?? 1); // swift boots (and the Dev room's run speed)
         // knacks: quick feet when running, sea legs in water (for anyone without their own)
         const knacks = this.state.knacks?.effects;
         const water = context.inWater && knacks && !this.profile.quirks.seaLegs ? knacks.seaLegs : 1;
         // wading is slower, swimming slower still (waterLogic.js)
         this.waterMode = waterMode(here);
         const wet = waterSpeeds(this.waterMode, pace.walk, pace.run * (knacks?.run ?? 1));
-        this.inputSpeed = wet.walk * boost * water;
-        this.inputBoostSpeed = wet.run * boost * water;
+        // sneaking (crouch held on land): a slow, quiet creep, for getting near shy things
+        this.sneaking = !!this.controls.keys.down.crouch && this.waterMode !== 'swim';
+        const sneak = this.sneaking ? 0.4 : 1;
+        this.inputSpeed = wet.walk * boost * water * sneak;
+        this.inputBoostSpeed = wet.run * boost * water * sneak;
 
         if (this.camera.mode !== Camera.MODE_FLY && (this.controls.keys.down.forward || this.controls.keys.down.backward || this.controls.keys.down.strafeLeft || this.controls.keys.down.strafeRight)) {
             this.rotation = this.camera.thirdPerson.theta;
@@ -240,6 +256,15 @@ export default class Player {
             ? this.state.lookouts.groundAt(this.position.current[0], this.position.current[2], this.position.current[1], terrain)
             : terrain;
         this.aloft = typeof terrain === 'number' && elevation > terrain + 0.01;
+        // the dojo's raised floor, veranda and steps
+        if (this.state.dojo && typeof elevation === 'number')
+            elevation = this.state.dojo.groundAt(this.position.current[0], this.position.current[2], elevation);
+        // Kage's hideout: its cellar, floor, loft and steps
+        if (this.state.hideout && typeof elevation === 'number')
+            elevation = this.state.hideout.groundAt(this.position.current[0], this.position.current[2], this.position.current[1], elevation);
+        // Grut's cave: its floors and ramps, under the mountain
+        if (this.state.cave?.at)
+            elevation = this.state.cave.groundAt(this.position.current[0], this.position.current[2], elevation);
         // in deep water the player floats: their feet rest on the float line, not the lake bed
         const ground = elevation;
         elevation = floorFor(elevation);
@@ -252,11 +277,20 @@ export default class Player {
         if (swimming && !this.jump.airborne) {
             const keys = this.controls.keys.down;
             const wasUnder = this.underwater;
-            stepDive(this.dive, Math.min(this.time.delta, 0.1), { down: !!keys.crouch, up: !!keys.jump, ground });
+            // a stone in your hands drags you down; out of breath, you let go of it
+            const heavy = HEAVY.has(this.state.corners?.carrying?.kind);
+            const wasGasping = this.dive.gasping;
+            stepDive(this.dive, Math.min(this.time.delta, 0.1), { down: !!keys.crouch, up: !!keys.jump, heavy, ground });
+            if (heavy && !this.heavy)
+                this.events.emit('sinkStart');
+            this.heavy = heavy;
+            if (heavy && this.dive.gasping && !wasGasping)
+                this.events.emit('letGo');
             this.underwater = this.dive.depth > DIVE.under;
             if (this.underwater !== !!wasUnder)
                 this.events.emit(this.underwater ? 'diveStart' : 'diveEnd');
         } else if (!swimming) {
+            this.heavy = false;
             this.dive.depth = 0;
             if (this.underwater) {
                 this.underwater = false;
@@ -275,6 +309,12 @@ export default class Player {
         const falling = this.jump.velocity;
         if (this.jump.airborne || this.jump.flipping) {
             this.position.current[1] = stepJump(this.jump, this.position.current[1], elevation, this.time.delta, this.jumpNow(), !!this.controls.keys.down.jump);
+            // under the cave's roof: bump your head and come down
+            const roof = (this.state.cave?.ceiling ?? Infinity) - 1.9;
+            if (this.position.current[1] > roof) {
+                this.position.current[1] = roof;
+                this.jump.velocity = Math.min(0, this.jump.velocity);
+            }
             if (this.jump.landing) {
                 this.events.emit('land', this.jump.landing);
                 this.jump.landing = null;

@@ -1,118 +1,269 @@
-// Grut's cave: where it goes, that it can be walked into, and that its walls are whole.
+// Grut's cave: dug into a mountain near his home, different in every valley, walked through from
+// the mouth to the deepest level, with whole walls and a camera that stays inside.
 import { describe, it, expect } from 'vitest'
-import { campFor, terrainSampler, roughness } from '../sources/Game/State/campLogic.js'
+import { campFor, terrainSampler } from '../sources/Game/State/campLogic.js'
 import { residentsFor } from '../sources/Game/State/favoursLogic.js'
-import { lookoutsFor } from '../sources/Game/State/lookoutsLogic.js'
+import { WATER } from '../sources/Game/State/waterLogic.js'
 import { PLAYER_RADIUS, resolve } from '../sources/Game/State/collisionLogic.js'
-import { CAVE, caveFor, inside, roomBehind, doorAngle } from '../sources/Game/State/caveLogic.js'
+import { CAVE, DIRS, caveFor, cellAt, cellMiddle, groundIn, step, roomBehind, toWorld, toLocal } from '../sources/Game/State/caveLogic.js'
 
-const seeds = Array.from({ length: 20 }, (_, i) => `cave-${i}`).concat(['p', 'echo', 'moss-run'])
+const seeds = Array.from({ length: 24 }, (_, i) => `cave-${i}`).concat(['p', 'echo', 'moo'])
+const built = new Map()
 const build = (seed) =>
 {
-    const elevation = terrainSampler(seed)
-    const camp = campFor(seed, elevation)
-    const homes = residentsFor(seed, camp, elevation)
-    const lookouts = lookoutsFor(seed, camp, elevation)
-    const avoid = lookouts.flatMap((l) => [{ ...l.foot, gap: 6 }, ...l.stones.map((s) => ({ ...s, gap: 3 })), { ...l.isle, gap: 6 }])
-    return { elevation, camp, homes, lookouts, cave: caveFor(seed, camp, elevation, homes, avoid) }
+    if(!built.has(seed))
+    {
+        const elevation = terrainSampler(seed)
+        const camp = campFor(seed, elevation)
+        const homes = residentsFor(seed, camp, elevation)
+        built.set(seed, { elevation, camp, homes, cave: caveFor(seed, camp, elevation, homes) })
+    }
+    return built.get(seed)
 }
 
-/** Walk a body in a straight line from (x, z) towards (tx, tz), sliding round the walls. */
-function walk(cave, x, z, tx, tz, steps = 400)
+const middleOf = (cave, cell) =>
 {
-    for(let i = 0; i < steps; i++)
+    const m = cellMiddle(cell.i, cell.j)
+    return toWorld(cave, m.x, m.z)
+}
+
+/** The way from the first cell to every other, through the open sides. */
+function ways(cave)
+{
+    const from = new Map([[0, null]])
+    const queue = [0]
+    while(queue.length)
     {
-        const dx = tx - x
-        const dz = tz - z
-        const d = Math.hypot(dx, dz)
-        if(d < 0.1)
-            break
-        x += (dx / d) * Math.min(0.1, d)
-        z += (dz / d) * Math.min(0.1, d)
-        ;({ x, z } = resolve(x, z, PLAYER_RADIUS, cave.bodies, 0))
+        const id = queue.shift()
+        for(const link of Object.values(cave.cells[id].links))
+            if(link !== 'outside' && !from.has(link))
+            {
+                from.set(link, id)
+                queue.push(link)
+            }
     }
-    return { x, z }
+    return from
+}
+
+/** Walk from where you are towards (tx, tz) in small steps, the way the player does. */
+function walk(cave, at, tx, tz)
+{
+    let { x, z, cell } = at
+    let y = cell ? groundIn(cave, cell, x, z) : null
+    let jump = 0
+    for(let k = 0; k < 400 && cell; k++)
+    {
+        const d = Math.hypot(tx - x, tz - z)
+        if(d < 0.05)
+            break
+        const s = Math.min(0.1, d)
+        ;({ x, z, cell } = step(cave, cell, x + (tx - x) / d * s, z + (tz - z) / d * s))
+        if(!cell)
+            break
+        const ground = groundIn(cave, cell, x, z)
+        jump = Math.max(jump, Math.abs(ground - y))
+        y = ground
+    }
+    return { x, z, cell, y, jump }
 }
 
 describe('where the cave is', () =>
 {
-    it('on flat, dry ground near Grut, away from camp, the other homes and the lookouts', () =>
+    it('cut into a mountainside near Grut, on dry ground, away from camp', () =>
     {
         for(const seed of seeds)
         {
-            const { elevation, camp, homes, lookouts, cave } = build(seed)
-            const ground = roughness(elevation, cave.x, cave.z, CAVE.radius + 2)
-            expect(ground.low, seed).toBeGreaterThan(0.8)
-            expect(ground.spread, seed).toBeLessThan(3)
-            expect(Math.hypot(cave.x - camp.x, cave.z - camp.z), seed).toBeGreaterThan(35)
-            const home = homes.o
-            expect(Math.hypot(cave.x - home.homeX, cave.z - home.homeZ), seed).toBeLessThan(90)
-            for(const other of Object.values(homes).filter((h) => h.letter !== 'o'))
-                expect(Math.hypot(other.homeX - cave.x, other.homeZ - cave.z), seed).toBeGreaterThan(CAVE.radius + 4)
-            for(const l of lookouts)
-                expect(Math.hypot(l.foot.x - cave.x, l.foot.z - cave.z), seed).toBeGreaterThan(CAVE.radius + 3)
+            const { cave, camp, homes } = build(seed)
+            expect(cave.y, seed).toBeGreaterThan(WATER.level + 1)
+            expect(Math.hypot(cave.x - homes.o.homeX, cave.z - homes.o.homeZ), seed).toBeLessThan(240)
+            expect(Math.hypot(cave.middle.x - camp.x, cave.middle.z - camp.z), seed).toBeGreaterThan(30)
+            expect(cave.trench, seed).toBeGreaterThanOrEqual(1)
+            expect(cave.trench, seed).toBeLessThanOrEqual(CAVE.trench)
         }
     })
 
-    it('its mouth faces Grut\'s home, and the same seed always gives the same cave', () =>
+    it('is the same every time for a seed, and different from valley to valley', () =>
     {
-        const { cave, homes } = build('p')
-        const toHome = Math.atan2(homes.o.homeX - cave.x, homes.o.homeZ - cave.z)
-        expect(Math.cos(cave.facing - toHome)).toBeCloseTo(1, 5)
-        expect(build('p').cave).toEqual(cave)
+        const a = caveFor('p', build('p').camp, build('p').elevation, build('p').homes)
+        expect(a.cells.map((c) => [c.i, c.j, c.level])).toEqual(build('p').cave.cells.map((c) => [c.i, c.j, c.level]))
+        const shapes = new Set(seeds.map((s) => build(s).cave.cells.map((c) => `${c.i},${c.j},${c.level}`).join(' ')))
+        expect(shapes.size).toBe(seeds.length)
+        const depths = new Set(seeds.map((s) => build(s).cave.levels))
+        expect(depths.size).toBeGreaterThanOrEqual(3) // shallow caves and deep ones
     })
-})
 
-describe('getting in', () =>
-{
-    it('you can walk in through the mouth to the middle', () =>
+    it('every room is under the mountain, and the deepest floor is above the water', () =>
+    {
+        for(const seed of seeds)
+        {
+            const { cave, elevation } = build(seed)
+            for(const cell of cave.cells.filter((c) => c.kind !== 'trench'))
+            {
+                const p = middleOf(cave, cell)
+                expect(elevation(p.x, p.z), `${seed} ${cell.i},${cell.j}`).toBeGreaterThan(cell.ceiling + CAVE.cover - 0.01)
+                expect(Math.min(cell.floor, cell.to ?? Infinity), seed).toBeGreaterThan(WATER.level)
+            }
+        }
+    })
+
+    it('has Grut\'s den on the top level, and a room or two to each level', () =>
     {
         for(const seed of seeds)
         {
             const { cave } = build(seed)
-            const out = { x: cave.x + Math.sin(cave.facing) * 12, z: cave.z + Math.cos(cave.facing) * 12 }
-            const end = walk(cave, out.x, out.z, cave.x, cave.z)
-            expect(inside(cave, end.x, end.z), seed).toBe(true)
+            expect(cave.rooms[0].kind).toBe('den')
+            expect(cave.rooms[0].level).toBe(0)
+            for(let level = 0; level < cave.levels; level++)
+                expect(cave.rooms.some((r) => r.level === level), seed).toBe(true)
         }
-    })
-
-    it('the walls are whole everywhere else: walking at them from outside never gets in', () =>
-    {
-        const { cave } = build('p')
-        for(let k = 0; k < 24; k++)
-        {
-            const a = cave.facing + doorAngle() * 1.5 + (k / 24) * (Math.PI * 2 - doorAngle() * 3)
-            const end = walk(cave, cave.x + Math.sin(a) * 12, cave.z + Math.cos(a) * 12, cave.x, cave.z)
-            expect(inside(cave, end.x, end.z), `angle ${a.toFixed(2)}`).toBe(false)
-        }
-    })
-
-    it('the echoes in the den are inside, clear of the walls', () =>
-    {
-        const { cave } = build('p')
-        expect(cave.echoes).toHaveLength(CAVE.echoCount)
-        for(const echo of cave.echoes)
-            expect(inside(cave, echo.x, echo.z)).toBe(true)
     })
 })
 
-describe('the camera in the cave', () =>
+describe('getting about', () =>
 {
-    it('tucks in so it stays inside, and is free outside', () =>
+    it('every cell can be reached from the mouth, and every way through goes both ways', () =>
+    {
+        for(const seed of seeds)
+        {
+            const { cave } = build(seed)
+            expect(ways(cave).size, seed).toBe(cave.cells.length)
+            for(const cell of cave.cells)
+                for(const [dir, link] of Object.entries(cell.links))
+                    if(link !== 'outside')
+                        expect(cave.cells[link].links[DIRS[dir].back], seed).toBe(cell.id)
+        }
+    })
+
+    it('you can walk in from the hillside to the deepest cell, the floor running on without a step', () =>
+    {
+        for(const seed of seeds)
+        {
+            const { cave } = build(seed)
+            const from = ways(cave)
+            const deepest = cave.cells.reduce((a, b) => (b.floor < a.floor ? b : a))
+            const route = []
+            for(let id = deepest.id; id !== null; id = from.get(id))
+                route.unshift(cave.cells[id])
+            // in from outside: the floor at the mouth is the ground there
+            const start = toWorld(cave, 0, -0.5)
+            const entered = cellAt(cave, start.x, start.z, cave.y)
+            expect(entered?.id, seed).toBe(0)
+            let at = { x: start.x, z: start.z, cell: entered }
+            let jump = 0
+            for(const cell of route)
+            {
+                const m = middleOf(cave, cell)
+                at = walk(cave, at, m.x, m.z)
+                jump = Math.max(jump, at.jump)
+            }
+            expect(at.cell?.id, seed).toBe(deepest.id)
+            expect(jump, seed).toBeLessThan(0.3)
+            expect(at.y, seed).toBeCloseTo(deepest.floor, 5)
+        }
+    })
+
+    it('the walls hold: walking at a wall stops short of it, in the same cell', () =>
+    {
+        for(const seed of seeds.slice(0, 8))
+        {
+            const { cave } = build(seed)
+            for(const cell of cave.cells)
+                for(const [dir, d] of Object.entries(DIRS))
+                {
+                    if(cell.links[dir] !== undefined)
+                        continue
+                    const m = cellMiddle(cell.i, cell.j)
+                    const out = toWorld(cave, m.x + d.di * 9, m.z - d.dj * 9)
+                    const mid = middleOf(cave, cell)
+                    const end = walk(cave, { ...mid, cell }, out.x, out.z)
+                    expect(end.cell?.id, `${seed} ${cell.i},${cell.j} ${dir}`).toBe(cell.id)
+                    const l = toLocal(cave, end.x, end.z)
+                    const across = d.di ? Math.abs(l.x - m.x) : Math.abs(-l.z + m.z)
+                    expect(across).toBeCloseTo(CAVE.cell / 2 - CAVE.margin, 5)
+                }
+        }
+    })
+
+    it('you walk out of the mouth onto the hillside', () =>
     {
         const { cave } = build('p')
-        const focus = [cave.x, cave.y + 1.6, cave.z]
-        for(let k = 1; k < 8; k++)
+        const mid = middleOf(cave, cave.cells[0])
+        const out = toWorld(cave, 0, 3)
+        const end = walk(cave, { ...mid, cell: cave.cells[0] }, out.x, out.z)
+        expect(end.cell).toBe(null)
+    })
+
+    it('from the hillside, the trench\'s sides stop you dropping in', () =>
+    {
+        for(const seed of seeds.slice(0, 8))
         {
-            const a = cave.facing + (k / 8) * Math.PI * 2 // every way but out of the mouth
-            const room = roomBehind(cave, focus, Math.sin(a), Math.cos(a))
-            expect(room).toBeCloseTo(CAVE.radius - 0.9, 5)
+            const { cave } = build(seed)
+            for(const side of [-1, 1])
+            {
+                let p = toWorld(cave, side * 10, -cave.trench * CAVE.cell / 2)
+                const to = toWorld(cave, 0, -cave.trench * CAVE.cell / 2)
+                for(let k = 0; k < 200; k++)
+                {
+                    const d = Math.hypot(to.x - p.x, to.z - p.z)
+                    p = resolve(p.x + (to.x - p.x) / d * 0.1, p.z + (to.z - p.z) / d * 0.1, PLAYER_RADIUS, cave.bodies, 0)
+                }
+                const l = toLocal(cave, p.x, p.z)
+                expect(Math.abs(l.x), seed).toBeGreaterThan(CAVE.cell / 2)
+            }
         }
-        // straight out through the mouth: free
-        expect(roomBehind(cave, focus, Math.sin(cave.facing), Math.cos(cave.facing))).toBe(Infinity)
-        // backed up against the far wall, it keeps a little room rather than none
-        const back = [cave.x - Math.sin(cave.facing) * 4.5, cave.y, cave.z - Math.cos(cave.facing) * 4.5]
-        expect(roomBehind(cave, back, -Math.sin(cave.facing), -Math.cos(cave.facing))).toBe(1.6)
-        expect(roomBehind(cave, [cave.x + 30, 0, cave.z], 1, 0)).toBe(Infinity)
+    })
+})
+
+describe('in the cave', () =>
+{
+    it('the echoes are in the rooms, at head height, more on the deeper levels', () =>
+    {
+        for(const seed of seeds)
+        {
+            const { cave } = build(seed)
+            for(const echo of cave.echoes)
+            {
+                const cell = cellAt(cave, echo.x, echo.z, echo.y - 1.1)
+                expect(cell, seed).not.toBe(null)
+                expect(echo.y - groundIn(cave, cell, echo.x, echo.z)).toBeCloseTo(1.1, 5)
+            }
+            for(let level = 1; level < cave.levels; level++)
+                expect(cave.echoes.filter((e) => e.level === level).length).toBeGreaterThan(cave.echoes.filter((e) => e.level === level - 1).length)
+        }
+    })
+
+    it('the props stand against the walls, clear of the way through', () =>
+    {
+        for(const seed of seeds)
+        {
+            const { cave } = build(seed)
+            for(const prop of cave.props.filter((p) => p.radius > 0))
+            {
+                const cell = cave.cells[prop.cell]
+                const m = cellMiddle(cell.i, cell.j)
+                expect(Math.hypot(prop.lx - m.x, prop.lz - m.z), seed).toBeGreaterThan(1)
+            }
+        }
+    })
+
+    it('the camera stays inside: short of the walls, free out of the mouth and outside', () =>
+    {
+        const { cave } = build('p')
+        const den = cave.cells.find((c) => c.kind === 'den')
+        const focus = (() => { const m = middleOf(cave, den); return [m.x, den.floor + 1.6, m.z] })()
+        for(const [dir, d] of Object.entries(DIRS))
+        {
+            const w = toWorld(cave, d.di, -d.dj)
+            const room = roomBehind(cave, den, focus, w.x - cave.x, w.z - cave.z)
+            if(den.links[dir] === undefined)
+                expect(room, dir).toBeLessThan(CAVE.cell / 2)
+            else
+                expect(room, dir).toBeGreaterThan(CAVE.cell / 2)
+        }
+        // out of the mouth from the trench: nothing in the way
+        const m = middleOf(cave, cave.cells[0])
+        const out = toWorld(cave, 0, 1)
+        expect(roomBehind(cave, cave.cells[0], [m.x, cave.y + 1.6, m.z], out.x - cave.x, out.z - cave.z)).toBe(Infinity)
+        expect(roomBehind(cave, null, [0, 0, 0], 1, 0)).toBe(Infinity)
     })
 })

@@ -23,6 +23,13 @@ import Voices from './Voices.js'
 import Corners from './Corners.js'
 import Builds from './Builds.js'
 import Trails from './Trails.js'
+import Bigfoot from './Bigfoot.js'
+import KarateCow from './KarateCow.js'
+import Dojo from './Dojo.js'
+import Hideout from './Hideout.js'
+import Kage from './Kage.js'
+import Ducks from './Ducks.js'
+import Blobs from './Blobs.js'
 import FoxFriend from './FoxFriend.js'
 
 import * as THREE from 'three'
@@ -70,6 +77,13 @@ export default class View
         this.corners = new Corners()
         this.builds = new Builds()
         this.trails = new Trails()
+        this.bigfoot = new Bigfoot()
+        this.ducks = new Ducks()
+        this.blobs = new Blobs()
+        this.karateCow = new KarateCow()
+        this.dojo = new Dojo()
+        this.hideout = new Hideout()
+        this.kage = new Kage()
         this.foxFriend = new FoxFriend()
     }
 
@@ -105,6 +119,13 @@ export default class View
         this.corners.update()
         this.builds.update()
         this.trails.update()
+        this.bigfoot.update()
+        this.ducks.update()
+        this.blobs.update()
+        this.karateCow.update()
+        this.dojo.update()
+        this.hideout.update()
+        this.kage.update()
         this.foxFriend.update()
         this.camera.update()
         this.renderer.update()

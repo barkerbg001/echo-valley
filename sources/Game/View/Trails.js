@@ -66,9 +66,34 @@ export default class Trails
                 }
             }
         }
-        this.texture.needsUpdate = true
         this.uniforms.uPathArea.value.set(minX, minZ, size)
         this.centre = { x: cx, z: cz }
+        // Bigfoot's footprints tread the grass down too
+        for(const print of this.state.bigfoot?.prints ?? [])
+            this.stamp(print.x, print.z)
+        this.texture.needsUpdate = true
+    }
+
+    /** Tread the grass flat in a little patch round (x, z) (a footprint), up to `strength` (0-1). */
+    stamp(x, z, radius = 0.75, strength = 0.8)
+    {
+        if(!this.centre)
+            return
+        const size = Trails.SIZE
+        const px = x - (this.centre.x - size / 2)
+        const pz = z - (this.centre.z - size / 2)
+        for(let i = Math.floor(px - radius - 1); i <= Math.ceil(px + radius + 1); i++)
+            for(let j = Math.floor(pz - radius - 1); j <= Math.ceil(pz + radius + 1); j++)
+            {
+                if(i < 1 || j < 1 || i >= size - 1 || j >= size - 1)
+                    continue
+                const off = Math.hypot(i + 0.5 - px, j + 0.5 - pz)
+                const value = Math.round(255 * strength * Math.min(1, Math.max(0, (radius + 0.5 - off) / 1)))
+                const k = j * size + i
+                if(value > this.pixels[k])
+                    this.pixels[k] = value
+            }
+        this.texture.needsUpdate = true
     }
 
     /** A signpost where each trail leaves camp, and a cairn at its top (the build pieces' models). */

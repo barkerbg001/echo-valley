@@ -10,6 +10,7 @@ export default class Time
         this.elapsed = 0
         this.delta = 16 / 1000
         this.paused = false // the pause menu: the valley holds still
+        this.scale = 1 // how fast the valley runs (the Dev room: 0 holds it still, 4 is four times as fast)
     }
 
     /**
@@ -18,14 +19,10 @@ export default class Time
     update()
     {
         const current = Date.now() / 1000
-
-        this.delta = this.paused ? 0 : current - this.current
-        this.elapsed += this.delta
+        const passed = this.paused ? 0 : (current - this.current) * this.scale
         this.current = current
-
-        if(this.delta > 60 / 1000)
-        {
-            this.delta = 60 / 1000
-        }
+        this.elapsed += passed
+        // a long frame (a tab in the background) steps on at most 60 ms, however fast the valley runs
+        this.delta = Math.min(passed, (60 / 1000) * Math.max(1, this.scale))
     }
 }

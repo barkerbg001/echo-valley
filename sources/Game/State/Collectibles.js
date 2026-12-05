@@ -91,7 +91,7 @@ export default class Collectibles
         const now = this.time.elapsed
 
         const nearEchoes = new Set()
-        // and the echoes in the den of Grut's cave
+        // and the echoes in Grut's cave, on every level
         const caveEchoes = (this.state.cave?.echoes ?? []).filter((echo) => Math.hypot(echo.x - px, echo.z - pz) <= Collectibles.ECHO_RANGE)
         // and the moon echoes, out after dark (or by day with the lantern from the echo stone)
         const moon = moonOut(this.state.sun.position.y, this.state.upgrades?.levels.lantern ?? 0)
@@ -101,6 +101,11 @@ export default class Collectibles
             nearEchoes.add(echo.id)
             if(this.collected.has(echo.id) || this.echoes.has(echo.id))
                 continue
+            if(typeof echo.y === 'number') // placed at a height already (down in Grut's cave)
+            {
+                this.echoes.set(echo.id, { ...echo })
+                continue
+            }
             const ground = this.elevation(echo.x, echo.z)
             if(typeof ground !== 'number')
                 continue // not loaded yet

@@ -1,0 +1,78 @@
+{
+    "about": "Kage the ninja's hideout, in metres from its middle, the front (+z) facing Kage's home. Read by the game (hideoutLogic.js) and by Blender (art/hideout/build_hideout.py), so what you see and what you bump into agree. y is height above the base line (the highest ground under the house); the main floor is `floor` up, the tea cellar's floor `cellarFloor` up and the loft's `loft` up.",
+    "name": "Kage's woodshed",
+    "floor": 2.0,
+    "cellarFloor": 0.3,
+    "loft": 4.1,
+    "wall": 3.6,
+    "low": 1.1,
+    "house": [-6, 6, -4.5, 4.5],
+    "porch": [-1.6, 1.6, 4.5, 5.7],
+    "steps": [-1.1, 1.1, 5.7, 8.6],
+    "yard": [-12, 12, -11, 12],
+    "cellar": [-5.6, -1.4, 0.5, 4.0],
+    "hatch": [-4.3, -3.1, 1.5, 2.7],
+    "loftBox": [-6, 1.5, -4.5, 0],
+    "walls": [
+        { "from": [-6, 4.5], "to": [6, 4.5], "doors": [[-0.8, 0.8]], "level": "all" },
+        { "from": [-6, -4.5], "to": [6, -4.5], "level": "all" },
+        { "from": [-6, -4.5], "to": [-6, 4.5], "level": "all" },
+        { "from": [6, -4.5], "to": [6, 4.5], "level": "all" },
+        { "from": [-6, 0], "to": [6, 0], "doors": [[-1.7, -0.3]], "level": "house" },
+        { "from": [1.5, -4.5], "to": [1.5, 0], "level": "house" },
+        { "from": [-5.6, 0.5], "to": [-1.4, 0.5], "level": "cellar" },
+        { "from": [-5.6, 4.0], "to": [-1.4, 4.0], "level": "cellar" },
+        { "from": [-5.6, 0.5], "to": [-5.6, 4.0], "level": "cellar" },
+        { "from": [-1.4, 0.5], "to": [-1.4, 4.0], "level": "cellar" }
+    ],
+    "rooms": [
+        { "id": "shed", "name": "the woodshed (it really is just a woodshed)", "box": [-6, 6, 0, 4.5], "level": "house" },
+        { "id": "back", "name": "the back room", "box": [-6, 1.5, -4.5, 0], "level": "house" },
+        { "id": "shadow", "name": "Kage's shadow room", "box": [1.5, 6, -4.5, 0], "level": "house", "secret": true },
+        { "id": "loft", "name": "the lookout loft", "box": [-6, 1.5, -4.5, 0], "level": "loft", "secret": true },
+        { "id": "cellar", "name": "the tea cellar", "box": [-5.6, -1.4, 0.5, 4.0], "level": "cellar", "secret": true }
+    ],
+    "tricks": [
+        { "id": "trapdoor", "name": "The trapdoor", "about": "A rug in the woodshed is not a rug. It drops you into the tea cellar" },
+        { "id": "spin", "name": "The spinning wall", "about": "One plank of the woodshed's back wall turns, and you turn with it" },
+        { "id": "ladder", "name": "The hidden ladder", "about": "Behind the straw mat in the back room, a ladder up to the loft" }
+    ],
+    "spin": { "x": 3.8, "front": 0.9, "back": -0.9, "half": 0.6 },
+    "ladder": { "x": -5.2, "z": -3.8, "to": [-3.6, -2.6] },
+    "cellarLadder": { "x": -3.7, "z": 1.0, "to": [-2.4, 3.4] },
+    "solid": [
+        { "what": "firewood", "x": 4.6, "z": 3.6, "r": 0.7, "level": "house" },
+        { "what": "firewood", "x": 3.2, "z": 3.8, "r": 0.6, "level": "house" },
+        { "what": "chopping block", "x": 1.8, "z": 2.2, "r": 0.4, "level": "house" },
+        { "what": "tool rack", "x": -5.4, "z": 3.9, "r": 0.4, "level": "house" },
+        { "what": "dummy", "x": 3.8, "z": -2.8, "r": 0.35, "level": "house" },
+        { "what": "star board", "x": 5.4, "z": -3.9, "r": 0.4, "level": "house" },
+        { "what": "chest", "x": -1.0, "z": -3.8, "r": 0.5, "level": "loft" },
+        { "what": "tea table", "x": -2.4, "z": 2.4, "r": 0.5, "level": "cellar" },
+        { "what": "lantern", "x": -3.2, "z": 9.6, "r": 0.35, "level": "all" },
+        { "what": "lantern", "x": 3.2, "z": 9.6, "r": 0.35, "level": "all" },
+        { "what": "sign", "x": 2.4, "z": 6.6, "r": 0.2, "level": "all" },
+        { "what": "rail", "x": -1.6, "z": 5.1, "r": 0.14, "level": "all" },
+        { "what": "rail", "x": 1.6, "z": 5.1, "r": 0.14, "level": "all" },
+        { "what": "rail", "x": -1.6, "z": 5.6, "r": 0.14, "level": "all" },
+        { "what": "rail", "x": 1.6, "z": 5.6, "r": 0.14, "level": "all" },
+        { "what": "cliff", "x": 9.6, "z": -8.6, "r": 1.5, "level": "all" },
+        { "what": "cliff", "x": 7.6, "z": -9.4, "r": 1.3, "level": "all" },
+        { "what": "cliff", "x": 11.2, "z": -7.0, "r": 1.2, "level": "all" },
+        { "what": "pool", "x": 9.0, "z": -5.6, "r": 1.9, "level": "all" }
+    ],
+    "bamboo": [
+        [-8.6, -7.8, 1.3], [-6.2, -8.6, 1.1], [-3.4, -8.9, 1.2], [-0.6, -9.2, 1.0], [2.4, -8.8, 1.2], [5.0, -9.6, 1.0],
+        [-9.6, -4.6, 1.2], [-10.2, -1.4, 1.1], [-9.4, 1.8, 1.2], [-10.0, 5.0, 1.0], [-8.4, 8.0, 1.0],
+        [9.0, -1.8, 1.1], [9.8, 1.4, 1.2], [9.2, 4.6, 1.0], [8.6, 8.2, 1.0], [11.6, -3.8, 0.9]
+    ],
+    "falls": { "x": 9.0, "z": -5.6, "top": 4.2, "start": [7.4, -3.4] },
+    "stars": [
+        { "x": -4.6, "z": 3.4, "level": "cellar", "where": "in the tea cellar" },
+        { "x": 4.6, "z": -1.4, "level": "house", "where": "in the shadow room" },
+        { "x": -5.2, "z": -1.0, "level": "loft", "where": "in the loft" },
+        { "x": 0.4, "z": -7.4, "level": "ground", "where": "in the bamboo behind the house" },
+        { "x": 11.6, "z": -5.0, "level": "ground", "where": "beside the waterfall" }
+    ],
+    "kage": { "x": 0, "z": 10.6 }
+}

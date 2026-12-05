@@ -17,13 +17,23 @@ export function createIcons(game)
     const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100)
     const pixels = new Uint8Array(SIZE * SIZE * 4)
     const cache = new Map()
+    // one material for each colour, kept: disposing them would throw their shader away too, so
+    // every icon after would stall to compile it again
+    const materials = new Map()
+    const material = (colour) =>
+    {
+        const key = new THREE.Color(colour).getHexString()
+        if(!materials.has(key))
+            materials.set(key, new THREE.MeshLambertMaterial({ color: colour, flatShading: true }))
+        return materials.get(key)
+    }
 
     /** Draw a group of [geometry, colour] parts into a data URL. */
     const draw = (parts) =>
     {
         const group = new THREE.Group()
         for(const [geometry, colour] of parts)
-            group.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: colour, flatShading: true })))
+            group.add(new THREE.Mesh(geometry, material(colour)))
         scene.add(group)
         group.updateMatrixWorld(true)
         const sphere = new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere())
@@ -43,7 +53,6 @@ export function createIcons(game)
         renderer.setRenderTarget(before)
         renderer.setClearColor(clear, alpha)
         scene.remove(group)
-        group.traverse((child) => child.material?.dispose())
 
         const canvas = document.createElement('canvas')
         canvas.width = canvas.height = SIZE

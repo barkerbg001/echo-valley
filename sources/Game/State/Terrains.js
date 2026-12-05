@@ -6,6 +6,7 @@ import State from '@/State/State.js'
 import Debug from '@/Debug/Debug.js'
 import TerrainWorker from '@/Workers/Terrain.js?worker'
 import Terrain from './Terrain.js'
+import { terrainOf } from './valleyTypes.js'
 
 export default class Terrains
 {
@@ -23,13 +24,15 @@ export default class Terrains
         this.seed = this.game.seed + 'b'
         this.random = new seedrandom(this.seed)
         this.subdivisions = 40
-        this.lacunarity = 2.05
-        this.persistence = 0.45
-        this.maxIterations = 6
-        this.baseFrequency = 0.003
-        this.baseAmplitude = 180
-        this.power = 2
-        this.elevationOffset = 1
+        // the land's shape, by the valley's type (valleyTypes.js; campLogic.js samples the same)
+        const terrain = terrainOf(this.game.seed)
+        this.lacunarity = terrain.lacunarity
+        this.persistence = terrain.persistence
+        this.maxIterations = terrain.iterations
+        this.baseFrequency = terrain.baseFrequency
+        this.baseAmplitude = terrain.baseAmplitude
+        this.power = terrain.power
+        this.elevationOffset = terrain.elevationOffset
 
         this.segments = this.subdivisions + 1
         this.iterationsFormula = Terrains.ITERATIONS_FORMULA_POWERMIX

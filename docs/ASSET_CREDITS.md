@@ -92,3 +92,38 @@ Every other sound (wind, rain, birdsong, thunder, music) is synthesised in the b
 
 - `public/social/share-*.png`: screenshots taken straight from the game (camp at dusk), used for
   link previews. The 1200×600 one is the 1200×630 one with 15 px trimmed from the top and bottom.
+
+### Echo Valley — Bigfoot (made for the game)
+
+- **File:** `public/creatures/bigfoot.glb` (model, textures and 11 animations in one file)
+- **Made with:** Blender 3.1, built entirely by the script `art/bigfoot/build_bigfoot.py` (the
+  source file `art/bigfoot/bigfoot.blend` and preview renders sit beside it). Re-run the script to
+  rebuild it: `blender --background --factory-startup --python art/bigfoot/build_bigfoot.py`.
+- **Licence:** part of Echo Valley, under the project's licence.
+
+
+### Echo Valley — ducks and goats (made for the game)
+
+- **Files:** `public/creatures/duck-drake.glb` and `duck-hen.glb` (8 animations each: idle, swim,
+  dabble, fly, quack, preen, flap, waddle); `public/creatures/duck-duckling.glb` (6 animations:
+  idle, swim, scoot, peep, flap, waddle; built by `art/ducks/build_duckling.py`); `public/creatures/goat-white.glb` and `goat-brown.glb`
+  (7 animations each: idle, walk, run, graze, look, bleat, hop).
+- **Made with:** Blender 3.1, built entirely by the scripts `art/ducks/build_ducks.py` and
+  `art/goats/build_goats.py`, using the shared toolkit `art/blocky.py` (blocks bound to bones,
+  painted textures such as the hen's scalloped feathers, poses and animations). The `.blend` files
+  and preview renders sit beside the scripts. Re-run a script to rebuild its models, for example
+  `blender --background --factory-startup --python art/ducks/build_ducks.py`.
+- **Licence:** part of Echo Valley, under the project's licence.
+
+
+### Echo Valley — Grut's cave kit (made for the game)
+
+- **File:** `public/buildings/cave-kit.glb`: the pieces the game puts together into each valley's
+  cave (floor, ceiling with stalactites, rock wall, pillar, the timber frame round the mouth) and
+  its props (Grut's bed, a fur rug, barrel, wall torch, glowing mushrooms, a big mushroom,
+  crystals, stalagmite, mine cart on rails, pit props, crates and a wrestling ring).
+- **Made with:** Blender 3.1, built entirely by the script `art/cave/build_cave.py`, with painted
+  textures from the shared toolkit `art/blocky.py`. The source file `art/cave/cave.blend` and preview
+  renders sit beside it. Re-run it to rebuild the kit:
+  `blender --background --factory-startup --python art/cave/build_cave.py`.
+- **Licence:** part of Echo Valley, under the project's licence.
